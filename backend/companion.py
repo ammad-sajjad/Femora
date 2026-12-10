@@ -10,6 +10,7 @@ import base64
 import io
 import json
 import os
+import contextvars
 import re
 import threading
 import time
@@ -97,6 +98,7 @@ class ChatResponse(BaseModel):
     urgency: Literal["none", "soon", "urgent"]
     language: Literal["en", "ur"]
     sources: list[SourceRef] = []  # the trusted pages the answer was based on
+    model: str | None = None  # the Gemini model that wrote this answer (None for the notes-based fallback)
 
 
 class SpeakRequest(BaseModel):
@@ -231,6 +233,9 @@ class GeminiError(Exception):
     pass
 
 
+_answered_by: contextvars.ContextVar[str | None] = contextvars.ContextVar("answered_by", default=None)
+
+
 def _post(model: str, body: dict, timeout: float) -> dict:
     key = api_key()
     if not key:
@@ -281,8 +286,8 @@ def gemini_chat(req: ChatRequest, lang: str, topics: list | None = None, meds: l
             try:
                 text = _text_of(_post(model, body, timeout=min(30, left)))
                 if text:
-                    if attempt or model not in order[:1]:
-                        print(f"[companion] answered by {model} (attempt {attempt + 1})")
+                    print(f"[companion] answered by {model} (attempt {attempt + 1})")
+                    _answered_by.set(model)
                     return text
                 last = GeminiError("empty reply")
                 break
@@ -445,7 +450,8 @@ def reset_rate_limits() -> None:
 
 @router.get("/companion/status")
 def companion_status():
-    return {"gemini": api_key() is not None, "chat_model": CHAT_MODEL, "voice": True}
+    return {"gemini": api_key() is not None, "chat_model": CHAT_MODEL, "voice_answer_model": CHAT_MODEL_FAST,
+            "backup_models": CHAT_MODELS_BACKUP, "transcribe_model": STT_MODEL, "voice": True}
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -466,6 +472,7 @@ def respond(req: ChatRequest) -> ChatResponse:
 
     topics, meds = retrieve(req)
     source = "gemini"
+    _answered_by.set(None)
     try:
         reply = gemini_chat(req, lang, topics, meds)
         if req.brief:
@@ -477,7 +484,7 @@ def respond(req: ChatRequest) -> ChatResponse:
     # The voice and layout follow the language the answer was actually written in.
     urdu_share = len(URDU_CHARS.findall(reply)) / max(1, len(re.findall(r"[^\W\d_]", reply)))
     lang = "ur" if urdu_share > 0.3 else "en"
-    return ChatResponse(reply=reply, source=source, urgency=urgency, language=lang,
+    return ChatResponse(reply=reply, source=source, urgency=urgency, language=lang, model=_answered_by.get(),
                         sources=[SourceRef(title=t.source, url=t.url) for t in topics])
 
 
