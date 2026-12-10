@@ -43,7 +43,7 @@ class ApiService {
   /// Override with `flutter run --dart-define=API_BASE_URL=http://192.168.1.5:8000`
   /// when running on a physical phone (use your computer's Wi-Fi IP address).
   static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
-  static const String _hostedBaseUrl = 'https://femora-api-production.up.railway.app';
+  static const String _hostedBaseUrl = 'https://femora-api-production-37a635b8.up.railway.app';
 
   // Server address chosen inside the app (long-press the header): lets a demo point the same APK at a new tunnel address.
   static const String _prefsKey = 'api_base_url';
