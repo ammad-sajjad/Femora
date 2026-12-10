@@ -10,6 +10,7 @@ import email_otp  # noqa: E402
 
 client = TestClient(backend.app)
 REAL_SEND = email_otp._send_email
+REAL_DELIVERY = email_otp._delivery_result
 
 
 @pytest.fixture(autouse=True)
@@ -19,8 +20,9 @@ def fake_services(monkeypatch):
     monkeypatch.setattr(email_otp, "_custom_token", lambda email: f"token-for-{email}")
     monkeypatch.setattr(email_otp, "_domain_takes_mail", lambda domain: domain != "nomail-domain.com")
     monkeypatch.setattr(email_otp, "_delivery_result", lambda to, mid: None)
+    monkeypatch.setattr(email_otp, "_events", lambda to, mid: set())
     monkeypatch.setattr(email_otp, "_account_disabled", lambda email: False)
-    for store in (email_otp._pending, email_otp._client_starts, email_otp._email_codes):
+    for store in (email_otp._pending, email_otp._client_starts, email_otp._email_codes, email_otp._bounced):
         store.clear()
     email_otp._day_count.update(day="", count=0)
     return sent
@@ -103,7 +105,10 @@ def test_usernames_the_provider_never_gives_out_get_no_code(fake_services, email
 
 
 def test_a_mailbox_the_receiving_server_rejects_gets_no_usable_code(fake_services, monkeypatch):
-    monkeypatch.setattr(email_otp, "_delivery_result", lambda to, mid: False)
+    def bounce(to, mid):
+        email_otp._bounced[to] = 1.0
+        return False
+    monkeypatch.setattr(email_otp, "_delivery_result", bounce)
     r = client.post("/auth/email/start", json={"email": "nobody.here.123456@gmail.com"})
     assert r.status_code == 422 and "does not exist" in r.json()["detail"]
     code = fake_services["nobody.here.123456@gmail.com"]
@@ -161,3 +166,26 @@ def test_wrong_code_says_how_many_tries_are_left(fake_services):
     # spaces or dashes typed in the code are ignored
     spaced = real[:3] + " " + real[3:]
     assert client.post("/auth/email/verify", json={"email": "a@b.co", "code": spaced}).status_code == 200
+
+
+def test_a_bounce_seen_only_at_verify_time_still_refuses(fake_services, monkeypatch):
+    monkeypatch.setattr(email_otp, "_send_email", lambda to, code: fake_services.__setitem__(to, code) or "<m1>")
+    assert client.post("/auth/email/start", json={"email": "xzcdasdcxde@gmail.com"}).status_code == 200
+    monkeypatch.setattr(email_otp, "_events", lambda to, mid: {"requests", "hardBounces"})
+    r = client.post("/auth/email/verify", json={"email": "xzcdasdcxde@gmail.com", "code": fake_services["xzcdasdcxde@gmail.com"]})
+    assert r.status_code == 422 and "does not exist" in r.json()["detail"]
+    # and asking again is refused straight away, without sending another email
+    fake_services.clear()
+    r = client.post("/auth/email/start", json={"email": "xzcdasdcxde@gmail.com"})
+    assert r.status_code == 422 and not fake_services
+
+
+def test_delivery_check_reads_bounces_and_survives_brevo_busy(monkeypatch):
+    monkeypatch.setenv("BREVO_API_KEY", "k")
+    monkeypatch.setattr(email_otp.time, "sleep", lambda s: None)
+    answers = iter([None, {"requests", "hardBounces"}])
+    monkeypatch.setattr(email_otp, "_events", lambda to, mid: next(answers))
+    email_otp._bounced.clear()
+    assert REAL_DELIVERY("x@gmail.com", "<m>") is False and "x@gmail.com" in email_otp._bounced
+    monkeypatch.setattr(email_otp, "_events", lambda to, mid: {"requests", "delivered"})
+    assert REAL_DELIVERY("y@gmail.com", "<m>") is True

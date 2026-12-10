@@ -221,30 +221,48 @@ def _send_email(to: str, code: str) -> str | None:
         time.sleep(pause)
 
 
-def _delivery_result(to: str, message_id: str | None) -> bool | None:
+_bounced: dict[str, float] = {}  # addresses a mail server said do not exist -> when; refused for a day without sending
+BOUNCE_EVENTS = {"hardBounces", "invalid", "blocked"}
+
+
+def _events(to: str, message_id: str) -> set[str] | None:
+    """Brevo's delivery events for one email, or None if Brevo could not be asked (busy, down)."""
+    key = os.environ.get("BREVO_API_KEY")
+    query = urllib.parse.urlencode({"email": to, "messageId": message_id, "days": 1, "limit": 50})
+    req = urllib.request.Request(f"https://api.brevo.com/v3/smtp/statistics/events?{query}",
+                                 headers={"api-key": key or "", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=6) as r:
+            return {e.get("event") for e in json.loads(r.read() or b"{}").get("events", [])}
+    except Exception as e:
+        print(f"[email_otp] delivery check failed: {e}")
+        return None
+
+
+def _delivery_result(to: str, message_id: str | None, wait: float = DELIVERY_WAIT_SECONDS) -> bool | None:
     """Asks Brevo what the receiving mail server said: False if the mailbox does not exist (hard bounce, invalid,
     blocked after an earlier bounce), True once delivered, None if neither is known yet. Gmail, Outlook and Yahoo
-    refuse unknown mailboxes within seconds, which is how a made-up but well-formed address gets caught."""
-    key = os.environ.get("BREVO_API_KEY")
-    if not key or not message_id:
+    refuse unknown mailboxes within a second or two, which is how a made-up but well-formed address gets caught.
+    Brevo limits how often its statistics can be read, so it is asked only a few times, spaced out."""
+    if not os.environ.get("BREVO_API_KEY") or not message_id:
         return None
-    query = urllib.parse.urlencode({"email": to, "messageId": message_id, "days": 1, "limit": 50})
-    deadline = time.time() + DELIVERY_WAIT_SECONDS
-    while True:
-        try:
-            req = urllib.request.Request(f"https://api.brevo.com/v3/smtp/statistics/events?{query}",
-                                         headers={"api-key": key, "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=6) as r:
-                events = {e.get("event") for e in json.loads(r.read() or b"{}").get("events", [])}
-            if events & {"hardBounces", "invalid", "blocked"}:
-                return False
-            if "delivered" in events:
-                return True
-        except Exception as e:  # the check is a bonus: if Brevo's statistics are slow, the code still counts as sent
-            print(f"[email_otp] delivery check failed: {e}")
-        if time.time() + 2 > deadline:
-            return None
-        time.sleep(2)
+    start = time.time()
+    for at in (2.5, 5.5, 9.0, wait):
+        if at > wait:
+            break
+        delay = start + at - time.time()
+        if delay > 0:
+            time.sleep(delay)
+        events = _events(to, message_id)
+        if events is None:
+            continue
+        if events & BOUNCE_EVENTS:
+            with _lock:
+                _bounced[to] = time.time()
+            return False
+        if "delivered" in events:
+            return True
+    return None
 
 
 def _firebase():
@@ -324,6 +342,9 @@ def start(req: EmailStart, request: Request):
             wait = int(RESEND_AFTER_SECONDS - (now - prev["sent"])) + 1
             raise HTTPException(429, f"A code was just sent. Please wait {wait} seconds before asking again.")
         _check_limits(client_id(request), email, now)
+    with _lock:
+        if email in _bounced and now - _bounced[email] < 24 * 3600:
+            raise HTTPException(422, NO_SUCH_MAILBOX)
     if _account_disabled(email):
         raise HTTPException(403, DEACTIVATED)
     code = f"{secrets.randbelow(1_000_000):06d}"
@@ -332,7 +353,8 @@ def start(req: EmailStart, request: Request):
     if _delivery_result(email, message_id) is False:
         raise HTTPException(422, NO_SUCH_MAILBOX)
     with _lock:
-        _pending[email] = {"hash": _hash(email, code), "expires": now + CODE_TTL_SECONDS, "sent": now, "attempts": 0}
+        _pending[email] = {"hash": _hash(email, code), "expires": now + CODE_TTL_SECONDS, "sent": now, "attempts": 0,
+                           "message_id": message_id}
         _email_codes.setdefault(email, []).append(now)
         _day_count["count"] += 1
     return {"sent": True}
@@ -355,5 +377,14 @@ def verify(req: EmailVerify):
         if len(code) != 6 or not hmac.compare_digest(entry["hash"], _hash(email, code)):
             left = MAX_ATTEMPTS - entry["attempts"]
             raise HTTPException(401, "That code is not correct. " + (f"{left} tries left." if left else "Please ask for a new one."))
+        message_id = entry.get("message_id")
+    # A bounce that arrived after "code sent" still counts: such an address never gets an account.
+    if message_id and _bounced.get(email) is None and BOUNCE_EVENTS & (_events(email, message_id) or set()):
+        with _lock:
+            _bounced[email] = time.time()
+    with _lock:
+        if email in _bounced:
+            _pending.pop(email, None)
+            raise HTTPException(422, NO_SUCH_MAILBOX)
         _pending.pop(email, None)
     return EmailToken(token=_custom_token(email))

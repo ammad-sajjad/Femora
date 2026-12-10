@@ -112,7 +112,13 @@ class AuthState extends ChangeNotifier {
   Future<bool> confirmCode(String code) => _run(() async {
         final email = _codeEmail;
         if (email == null) throw AuthException('Please ask for a code first.');
-        await _service.confirmEmailCode(email: email, code: code);
+        try {
+          await _service.confirmEmailCode(email: email, code: code);
+        } on AuthException catch (e) {
+          // The address turned out not to exist: no code will ever arrive, so go back to the email box.
+          if (e.message.contains('does not exist')) _codeEmail = null;
+          rethrow;
+        }
         _codeEmail = null;
       });
 
