@@ -142,16 +142,28 @@ class FirebaseAuthService implements AuthService {
       case 'invalid-phone-number':
         return 'That phone number does not look right. Include the country code, like +92.';
       case 'operation-not-allowed':
-        return 'Phone or Google sign-in is not enabled in Firebase Console yet.';
+        return 'This way of signing in is switched off right now. Please try another way.';
+      case 'account-exists-with-different-credential':
+        return 'This email already has a Femora account. Please sign in the way you did before (password, Google or email code).';
+      case 'missing-email':
+        return 'Please enter your email address.';
+      case 'missing-password':
+        return 'Please enter your password.';
+      case 'user-token-expired':
+      case 'invalid-user-token':
+      case 'requires-recent-login':
+        return 'Your session has ended. Please sign in again.';
+      case 'invalid-custom-token':
+      case 'custom-token-mismatch':
+        return 'Could not finish signing in with the code. Please ask for a new one.';
+      case 'internal-error':
+        return 'The sign-in service had a problem. Please try again in a minute.';
       case 'billing-not-enabled':
       case 'quota-exceeded':
         return 'Text-message codes are not available right now. Please sign in with email or Google instead.';
       default:
-        final msg = e.message?.trim();
-        if (msg != null && msg.isNotEmpty) {
-          return 'Could not sign in: $msg';
-        }
-        return 'Could not sign in (${e.code}). Please try again.';
+        // Firebase's own text is written for developers (and can mention API keys), so it is not shown to her.
+        return 'Could not sign in right now (${e.code}). Please try again.';
     }
   }
 
@@ -162,7 +174,9 @@ class FirebaseAuthService implements AuthService {
       final u = credential.user;
       if (u == null) throw AuthException('Could not sign in. Please try again.');
       if (_unverified(u)) {
-        await u.reload();
+        try {
+          await u.reload();
+        } catch (_) {} // offline: judge by what we have
         final fresh = _auth.currentUser ?? u;
         if (_unverified(fresh)) {
           try {
@@ -177,6 +191,10 @@ class FirebaseAuthService implements AuthService {
       return _wrap(u)!;
     } on fb.FirebaseAuthException catch (e) {
       throw AuthException(_message(e));
+    } on AuthException {
+      rethrow;
+    } catch (_) {
+      throw AuthException('Could not reach the sign-in service. Please check your connection.');
     }
   }
 
@@ -186,17 +204,23 @@ class FirebaseAuthService implements AuthService {
       await _auth.createUserWithEmailAndPassword(email: email.trim(), password: password);
     } on fb.FirebaseAuthException catch (e) {
       throw AuthException(_message(e));
+    } catch (_) {
+      throw AuthException('Could not reach the sign-in service. Please check your connection.');
     }
     final trimmed = name.trim();
     final created = _auth.currentUser;
-    if (trimmed.isNotEmpty) await created?.updateDisplayName(trimmed);
     try {
+      if (trimmed.isNotEmpty) await created?.updateDisplayName(trimmed);
       await created?.sendEmailVerification();
     } on fb.FirebaseAuthException catch (e) {
       throw AuthException(_message(e));
+    } catch (_) {
+      throw AuthException('Your account was made, but the confirmation email could not be sent. '
+          'Sign in to have it sent again.');
+    } finally {
+      // Stay signed out until the link is opened, so an address nobody owns never gets in.
+      await _auth.signOut();
     }
-    // Stay signed out until the link is opened, so an address nobody owns never gets in.
-    await _auth.signOut();
     throw VerifyEmailNotice('Account created. We have sent a confirmation link to ${email.trim()}. '
         'Open it, then sign in. Check your spam folder if you do not see it.');
   }
@@ -207,6 +231,8 @@ class FirebaseAuthService implements AuthService {
       await _auth.sendPasswordResetEmail(email: email.trim());
     } on fb.FirebaseAuthException catch (e) {
       throw AuthException(_message(e));
+    } catch (_) {
+      throw AuthException('No connection. Please check your internet and try again.');
     }
   }
 
@@ -230,6 +256,10 @@ class FirebaseAuthService implements AuthService {
         throw AuthException('Google sign-in was cancelled.');
       }
       throw AuthException('Google sign-in did not work. Please try another way.');
+    } on AuthException {
+      rethrow;
+    } catch (_) {
+      throw AuthException('Google sign-in did not work. Please check your connection and try again.');
     }
   }
 
@@ -255,7 +285,7 @@ class FirebaseAuthService implements AuthService {
     try {
       r = await http
           .post(Uri.parse('${ApiService.baseUrl}$path'), headers: {'Content-Type': 'application/json'}, body: jsonEncode(body))
-          .timeout(const Duration(seconds: 30));
+          .timeout(const Duration(seconds: 60)); // the server waits a few seconds to hear the email was delivered
     } catch (_) {
       throw AuthException('No connection. Please check your internet and try again.');
     }
@@ -265,7 +295,14 @@ class FirebaseAuthService implements AuthService {
     } catch (_) {}
     if (r.statusCode != 200) {
       final detail = data['detail'];
-      throw AuthException(detail is String ? detail : 'That email address does not look right.');
+      if (detail is String && detail.isNotEmpty) throw AuthException(detail);
+      throw AuthException(switch (r.statusCode) {
+        422 => 'That email address does not look right.',
+        429 => 'Too many tries. Please wait a minute and try again.',
+        >= 500 => 'The Femora server is not responding right now. Please try again in a few minutes, '
+            'or sign in with Google or your password.',
+        _ => 'Something went wrong. Please try again.',
+      });
     }
     return data;
   }

@@ -20,7 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 router = APIRouter()
@@ -28,6 +28,12 @@ router = APIRouter()
 CODE_TTL_SECONDS = 10 * 60
 RESEND_AFTER_SECONDS = 60
 MAX_ATTEMPTS = 5
+# Limits against someone using the form to flood inboxes or burn the Brevo quota (300 emails a day on the free plan)
+CODES_PER_EMAIL_PER_HOUR = 5
+STARTS_PER_CLIENT_PER_15_MIN = 8
+CODES_PER_DAY = 250
+# After Brevo accepts an email, how long to wait for the receiving server's answer (delivered, or "no such mailbox")
+DELIVERY_WAIT_SECONDS = 12
 EMAIL_RE = re.compile(r"^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*"
                       r"@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}$")
 
@@ -131,12 +137,37 @@ def _domain_takes_mail(domain: str) -> bool | None:
     return result
 
 
+GMAIL_DOMAINS = {"gmail.com", "googlemail.com"}
+YAHOO_DOMAINS = {"yahoo.com", "ymail.com", "rocketmail.com"}
+OUTLOOK_DOMAINS = {"outlook.com", "hotmail.com", "live.com", "msn.com"}
+
+
+def provider_problem(local: str, domain: str) -> str | None:
+    """Usernames the big providers never hand out, so the address cannot exist (abc@gmail.com: Gmail needs 6+ characters)."""
+    base = local.split("+", 1)[0]
+    if domain in GMAIL_DOMAINS:
+        letters = base.replace(".", "")
+        if not re.fullmatch(r"[a-z0-9.]+", base) or not 6 <= len(letters) <= 30 or base[0] == "." or base[-1] == ".":
+            return (f"{local}@{domain} is not a real Gmail address. Gmail usernames have 6 to 30 letters, "
+                    "numbers or dots. Please check it.")
+    elif domain in YAHOO_DOMAINS:
+        if not re.fullmatch(r"[a-z][a-z0-9._]{3,31}", base):
+            return f"{local}@{domain} is not a real Yahoo address. Please check it."
+    elif domain in OUTLOOK_DOMAINS:
+        if not re.fullmatch(r"[a-z][a-z0-9._-]{0,63}", base):
+            return f"{local}@{domain} is not a real Outlook or Hotmail address. Please check it."
+    return None
+
+
 def _check_real(email: str) -> None:
     """Refuses typos of big providers, throwaway inboxes, made-up domains and domains that cannot receive mail."""
     local, domain = email.rsplit("@", 1)
     fix = TYPOS.get(domain) or lookalike_of(domain)
     if fix:
         raise HTTPException(422, f"Did you mean {local}@{fix}?")
+    problem = provider_problem(local, domain)
+    if problem:
+        raise HTTPException(422, problem)
     if domain in DISPOSABLE:
         raise HTTPException(422, "Temporary email addresses cannot be used. Please use your own email.")
     if domain in RESERVED or domain.rsplit(".", 1)[-1] in RESERVED_TLDS:
@@ -154,7 +185,13 @@ def configured() -> bool:
                 and (os.environ.get("FIREBASE_SERVICE_ACCOUNT") or os.environ.get("FIREBASE_SERVICE_ACCOUNT_FILE")))
 
 
-def _send_email(to: str, code: str) -> None:
+EMAIL_SERVICE_DOWN = ("Our email service is not responding right now, so the code could not be sent. "
+                      "Please try again in a few minutes, or sign in with Google or your password.")
+NO_SUCH_MAILBOX = "This email address does not exist. Please check it and try again."
+
+
+def _send_email(to: str, code: str) -> str | None:
+    """Sends the code through Brevo and returns Brevo's message id. Retries Brevo's own short outages (5xx, timeouts)."""
     key, sender = os.environ.get("BREVO_API_KEY"), os.environ.get("OTP_SENDER_EMAIL")
     if not key or not sender:
         raise HTTPException(503, "Email codes are not set up on the server yet.")
@@ -163,17 +200,51 @@ def _send_email(to: str, code: str) -> None:
     body = {"sender": {"name": "Femora", "email": sender}, "to": [{"email": to}],
             "subject": f"Your Femora code: {code}", "htmlContent": html,
             "textContent": f"Your Femora sign-in code is {code}. It expires in 10 minutes."}
-    req = urllib.request.Request("https://api.brevo.com/v3/smtp/email", data=json.dumps(body).encode("utf-8"),
-                                 headers={"api-key": key, "Content-Type": "application/json", "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            r.read()
-    except urllib.error.HTTPError as e:
-        print(f"[email_otp] Brevo refused the email: HTTP {e.code} {e.read()[:300]!r}")
-        raise HTTPException(502, "We could not send the email. Please try again in a minute.")
-    except (urllib.error.URLError, TimeoutError) as e:
-        print(f"[email_otp] Brevo unreachable: {e}")
-        raise HTTPException(502, "We could not send the email. Please try again in a minute.")
+    data = json.dumps(body).encode("utf-8")
+    for attempt, pause in enumerate((1.5, 3.0, None), 1):
+        req = urllib.request.Request("https://api.brevo.com/v3/smtp/email", data=data,
+                                     headers={"api-key": key, "Content-Type": "application/json", "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.loads(r.read() or b"{}").get("messageId")
+        except urllib.error.HTTPError as e:
+            detail = e.read()[:300]
+            print(f"[email_otp] Brevo refused the email (attempt {attempt}): HTTP {e.code} {detail!r}")
+            if e.code == 400 and b"email" in detail.lower():
+                raise HTTPException(422, NO_SUCH_MAILBOX)
+            if e.code < 500 and e.code != 429:
+                raise HTTPException(502, "We could not send the email. Please try again in a minute.")
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            print(f"[email_otp] Brevo unreachable (attempt {attempt}): {e}")
+        if pause is None:
+            raise HTTPException(503, EMAIL_SERVICE_DOWN)
+        time.sleep(pause)
+
+
+def _delivery_result(to: str, message_id: str | None) -> bool | None:
+    """Asks Brevo what the receiving mail server said: False if the mailbox does not exist (hard bounce, invalid,
+    blocked after an earlier bounce), True once delivered, None if neither is known yet. Gmail, Outlook and Yahoo
+    refuse unknown mailboxes within seconds, which is how a made-up but well-formed address gets caught."""
+    key = os.environ.get("BREVO_API_KEY")
+    if not key or not message_id:
+        return None
+    query = urllib.parse.urlencode({"email": to, "messageId": message_id, "days": 1, "limit": 50})
+    deadline = time.time() + DELIVERY_WAIT_SECONDS
+    while True:
+        try:
+            req = urllib.request.Request(f"https://api.brevo.com/v3/smtp/statistics/events?{query}",
+                                         headers={"api-key": key, "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=6) as r:
+                events = {e.get("event") for e in json.loads(r.read() or b"{}").get("events", [])}
+            if events & {"hardBounces", "invalid", "blocked"}:
+                return False
+            if "delivered" in events:
+                return True
+        except Exception as e:  # the check is a bonus: if Brevo's statistics are slow, the code still counts as sent
+            print(f"[email_otp] delivery check failed: {e}")
+        if time.time() + 2 > deadline:
+            return None
+        time.sleep(2)
 
 
 def _firebase():
@@ -192,11 +263,25 @@ def _firebase():
     return _firebase_app
 
 
+DEACTIVATED = "This account has been deactivated. Please contact Femora support if you think this is a mistake."
+
+
+def _account_disabled(email: str) -> bool:
+    """True if an admin deactivated this account (admin panel). Unknown accounts and lookup failures count as not disabled."""
+    try:
+        from firebase_admin import auth
+        return bool(auth.get_user_by_email(email, app=_firebase()).disabled)
+    except Exception:
+        return False
+
+
 def _custom_token(email: str) -> str:
     from firebase_admin import auth
     app = _firebase()
     try:
         user = auth.get_user_by_email(email, app=app)
+        if user.disabled:
+            raise HTTPException(403, DEACTIVATED)
         if not user.email_verified:
             auth.update_user(user.uid, email_verified=True, app=app)
     except auth.UserNotFoundError:
@@ -205,39 +290,70 @@ def _custom_token(email: str) -> str:
     return token.decode("utf-8") if isinstance(token, bytes) else token
 
 
+_client_starts: dict[str, list[float]] = {}
+_email_codes: dict[str, list[float]] = {}
+_day_count = {"day": "", "count": 0}
+
+
+def _check_limits(client: str, email: str, now: float) -> None:
+    """Per visitor, per address and per day, so the form cannot be used to flood someone's inbox. Caller holds _lock."""
+    starts = [t for t in _client_starts.get(client, []) if now - t < 15 * 60]
+    codes = [t for t in _email_codes.get(email, []) if now - t < 3600]
+    _client_starts[client], _email_codes[email] = starts, codes
+    if len(starts) >= STARTS_PER_CLIENT_PER_15_MIN:
+        raise HTTPException(429, "Too many code requests from this device. Please wait 15 minutes and try again.")
+    if len(codes) >= CODES_PER_EMAIL_PER_HOUR:
+        raise HTTPException(429, "Too many codes were sent to this email in the last hour. Please try again later.")
+    today = time.strftime("%Y-%m-%d", time.gmtime(now))
+    if _day_count["day"] != today:
+        _day_count.update(day=today, count=0)
+    if _day_count["count"] >= CODES_PER_DAY:
+        raise HTTPException(503, "Email codes are paused for today. Please sign in with Google or your password.")
+    starts.append(now)
+
+
 @router.post("/auth/email/start")
-def start(req: EmailStart):
+def start(req: EmailStart, request: Request):
     email = _normalise(req.email)
     _check_real(email)
+    from companion import client_id
     now = time.time()
     with _lock:
         prev = _pending.get(email)
         if prev and now - prev["sent"] < RESEND_AFTER_SECONDS:
-            raise HTTPException(429, "A code was just sent. Please wait a minute before asking again.")
-        code = f"{secrets.randbelow(1_000_000):06d}"
+            wait = int(RESEND_AFTER_SECONDS - (now - prev["sent"])) + 1
+            raise HTTPException(429, f"A code was just sent. Please wait {wait} seconds before asking again.")
+        _check_limits(client_id(request), email, now)
+    if _account_disabled(email):
+        raise HTTPException(403, DEACTIVATED)
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    message_id = _send_email(email, code)
+    # Only a real mailbox gets a usable code: if the receiving server says it does not exist, the code is dropped.
+    if _delivery_result(email, message_id) is False:
+        raise HTTPException(422, NO_SUCH_MAILBOX)
+    with _lock:
         _pending[email] = {"hash": _hash(email, code), "expires": now + CODE_TTL_SECONDS, "sent": now, "attempts": 0}
-    try:
-        _send_email(email, code)
-    except HTTPException:
-        with _lock:
-            _pending.pop(email, None)
-        raise
+        _email_codes.setdefault(email, []).append(now)
+        _day_count["count"] += 1
     return {"sent": True}
 
 
 @router.post("/auth/email/verify", response_model=EmailToken)
 def verify(req: EmailVerify):
-    email, code = _normalise(req.email), req.code.strip()
+    email, code = _normalise(req.email), re.sub(r"\D", "", req.code)
     with _lock:
         entry = _pending.get(email)
-        if entry is None or time.time() > entry["expires"]:
+        if entry is None:
+            raise HTTPException(410, "No code is waiting for this email. Please ask for a new one.")
+        if time.time() > entry["expires"]:
             _pending.pop(email, None)
             raise HTTPException(410, "This code has expired. Please ask for a new one.")
         entry["attempts"] += 1
         if entry["attempts"] > MAX_ATTEMPTS:
             _pending.pop(email, None)
             raise HTTPException(429, "Too many wrong codes. Please ask for a new one.")
-        if not hmac.compare_digest(entry["hash"], _hash(email, code)):
-            raise HTTPException(401, "That code is not correct. Please check the email and try again.")
+        if len(code) != 6 or not hmac.compare_digest(entry["hash"], _hash(email, code)):
+            left = MAX_ATTEMPTS - entry["attempts"]
+            raise HTTPException(401, "That code is not correct. " + (f"{left} tries left." if left else "Please ask for a new one."))
         _pending.pop(email, None)
     return EmailToken(token=_custom_token(email))

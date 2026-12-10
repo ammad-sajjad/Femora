@@ -88,10 +88,47 @@ class EmailCheck {
     final domain = email.split('@').last;
     final fix = _typos[domain] ?? lookalikeOf(domain);
     if (fix != null) return 'Did you mean ${email.split('@').first}@$fix?';
+    final provider = providerProblem(email.split('@').first, domain);
+    if (provider != null) return provider;
     if (_disposable.contains(domain)) return 'Temporary email addresses cannot be used. Please use your own email.';
     if (_reserved.contains(domain) || _reservedTlds.contains(domain.split('.').last)) {
       return 'That is not a real email address. Please use your own email.';
     }
+    return null;
+  }
+
+  static const _gmail = {'gmail.com', 'googlemail.com'};
+  static const _yahoo = {'yahoo.com', 'ymail.com', 'rocketmail.com'};
+  static const _outlook = {'outlook.com', 'hotmail.com', 'live.com', 'msn.com'};
+
+  /// Usernames the big providers never hand out, so the address cannot exist (abc@gmail.com: Gmail needs 6 or more
+  /// characters). Same rules as the server (backend/email_otp.py provider_problem).
+  static String? providerProblem(String local, String domain) {
+    final base = local.split('+').first;
+    if (_gmail.contains(domain)) {
+      final letters = base.replaceAll('.', '');
+      if (!RegExp(r'^[a-z0-9.]+$').hasMatch(base) || letters.length < 6 || letters.length > 30 ||
+          base.startsWith('.') || base.endsWith('.')) {
+        return '$local@$domain is not a real Gmail address. Gmail usernames have 6 to 30 letters, numbers or dots. '
+            'Please check it.';
+      }
+    } else if (_yahoo.contains(domain)) {
+      if (!RegExp(r'^[a-z][a-z0-9._]{3,31}$').hasMatch(base)) return '$local@$domain is not a real Yahoo address. Please check it.';
+    } else if (_outlook.contains(domain)) {
+      if (!RegExp(r'^[a-z][a-z0-9._-]{0,63}$').hasMatch(base)) {
+        return '$local@$domain is not a real Outlook or Hotmail address. Please check it.';
+      }
+    }
+    return null;
+  }
+
+  /// A new password: at least 8 characters with a letter and a number. Sign-in still accepts older 6-character ones.
+  static String? newPasswordProblem(String? raw) {
+    final p = raw ?? '';
+    if (p.length < 8) return 'Use at least 8 characters.';
+    if (p.length > 128) return 'Please keep your password under 128 characters.';
+    if (!RegExp(r'[A-Za-z]').hasMatch(p) || !RegExp(r'\d').hasMatch(p)) return 'Use at least one letter and one number.';
+    if (p.trim() != p) return 'Your password cannot start or end with a space.';
     return null;
   }
 

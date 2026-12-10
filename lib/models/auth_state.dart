@@ -52,6 +52,7 @@ class AuthState extends ChangeNotifier {
   /// Set while a code has been sent and she is expected to type it.
   String? _codeEmail;
   bool get awaitingCode => _codeEmail != null;
+  String? get codeEmail => _codeEmail;
 
   void clearError() {
     if (_error == null && _notice == null) return;
@@ -100,6 +101,13 @@ class AuthState extends ChangeNotifier {
         await _service.sendEmailCode(email);
         _codeEmail = email;
       });
+
+  /// Sends a fresh code to the address she is already waiting on.
+  Future<bool> resendCode() {
+    final email = _codeEmail;
+    if (email == null) return Future.value(false);
+    return _run(() => _service.sendEmailCode(email));
+  }
 
   Future<bool> confirmCode(String code) => _run(() async {
         final email = _codeEmail;

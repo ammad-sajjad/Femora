@@ -9,6 +9,7 @@ import app as backend  # noqa: E402
 import email_otp  # noqa: E402
 
 client = TestClient(backend.app)
+REAL_SEND = email_otp._send_email
 
 
 @pytest.fixture(autouse=True)
@@ -17,7 +18,11 @@ def fake_services(monkeypatch):
     monkeypatch.setattr(email_otp, "_send_email", lambda to, code: sent.__setitem__(to, code))
     monkeypatch.setattr(email_otp, "_custom_token", lambda email: f"token-for-{email}")
     monkeypatch.setattr(email_otp, "_domain_takes_mail", lambda domain: domain != "nomail-domain.com")
-    email_otp._pending.clear()
+    monkeypatch.setattr(email_otp, "_delivery_result", lambda to, mid: None)
+    monkeypatch.setattr(email_otp, "_account_disabled", lambda email: False)
+    for store in (email_otp._pending, email_otp._client_starts, email_otp._email_codes):
+        store.clear()
+    email_otp._day_count.update(day="", count=0)
     return sent
 
 
@@ -83,7 +88,76 @@ def test_a_real_address_gets_a_code(fake_services):
     assert "ayesha.khan@gmail.com" in fake_services
 
 
-@pytest.mark.parametrize("email", ["a@mail.com", "a@ymail.com", "a@live.com", "a@students.au.edu.pk", "a@hotmail.co.uk",
+@pytest.mark.parametrize("email", ["a@mail.com", "ayesha@ymail.com", "a@live.com", "a@students.au.edu.pk", "a@hotmail.co.uk",
                                    "a@gmx.com", "a@aol.com", "a@yahoo.co.uk"])
 def test_real_providers_near_big_names_are_not_corrected(fake_services, email):
     assert client.post("/auth/email/start", json={"email": email}).status_code == 200
+
+
+@pytest.mark.parametrize("email", ["abc@gmail.com", "ab.c@gmail.com", "a_b_c_d_e@gmail.com", "x" * 31 + "@gmail.com",
+                                   "12@yahoo.com", "_x@hotmail.com"])
+def test_usernames_the_provider_never_gives_out_get_no_code(fake_services, email):
+    r = client.post("/auth/email/start", json={"email": email})
+    assert r.status_code == 422 and "not a real" in r.json()["detail"]
+    assert not fake_services
+
+
+def test_a_mailbox_the_receiving_server_rejects_gets_no_usable_code(fake_services, monkeypatch):
+    monkeypatch.setattr(email_otp, "_delivery_result", lambda to, mid: False)
+    r = client.post("/auth/email/start", json={"email": "nobody.here.123456@gmail.com"})
+    assert r.status_code == 422 and "does not exist" in r.json()["detail"]
+    code = fake_services["nobody.here.123456@gmail.com"]
+    assert client.post("/auth/email/verify", json={"email": "nobody.here.123456@gmail.com", "code": code}).status_code == 410
+
+
+def test_brevo_outage_is_retried_then_explained(monkeypatch):
+    import urllib.error
+    calls = []
+
+    def down(req, timeout):
+        calls.append(1)
+        raise urllib.error.HTTPError(req.full_url, 503, "overflow", {}, None)
+
+    monkeypatch.setenv("BREVO_API_KEY", "k")
+    monkeypatch.setenv("OTP_SENDER_EMAIL", "s@x.com")
+    monkeypatch.setattr(email_otp.urllib.request, "urlopen", down)
+    monkeypatch.setattr(email_otp.time, "sleep", lambda s: None)
+    with pytest.raises(email_otp.HTTPException) as e:
+        REAL_SEND("ayesha@gmail.com", "123456")
+    assert e.value.status_code == 503 and "not responding" in e.value.detail and len(calls) == 3
+
+
+def test_a_deactivated_account_gets_no_code(fake_services, monkeypatch):
+    monkeypatch.setattr(email_otp, "_account_disabled", lambda email: True)
+    r = client.post("/auth/email/start", json={"email": "ayesha.khan@gmail.com"})
+    assert r.status_code == 403 and "deactivated" in r.json()["detail"]
+    assert not fake_services
+
+
+def test_one_address_cannot_be_flooded(fake_services, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(email_otp.time, "time", lambda: clock[0])
+    for _ in range(email_otp.CODES_PER_EMAIL_PER_HOUR):
+        assert client.post("/auth/email/start", json={"email": "ayesha.khan@gmail.com"},
+                           headers={"x-forwarded-for": f"10.0.0.{_}"}).status_code == 200
+        clock[0] += 61
+    r = client.post("/auth/email/start", json={"email": "ayesha.khan@gmail.com"}, headers={"x-forwarded-for": "10.0.1.1"})
+    assert r.status_code == 429
+
+
+def test_one_device_cannot_spray_many_addresses(fake_services):
+    for i in range(email_otp.STARTS_PER_CLIENT_PER_15_MIN):
+        assert client.post("/auth/email/start", json={"email": f"ayesha.khan{i}@gmail.com"},
+                           headers={"x-forwarded-for": "10.9.9.9"}).status_code == 200
+    r = client.post("/auth/email/start", json={"email": "ayesha.khan99@gmail.com"}, headers={"x-forwarded-for": "10.9.9.9"})
+    assert r.status_code == 429
+
+
+def test_wrong_code_says_how_many_tries_are_left(fake_services):
+    client.post("/auth/email/start", json={"email": "a@b.co"})
+    real = fake_services["a@b.co"]
+    r = client.post("/auth/email/verify", json={"email": "a@b.co", "code": "000000" if real != "000000" else "111111"})
+    assert r.status_code == 401 and "4 tries left" in r.json()["detail"]
+    # spaces or dashes typed in the code are ignored
+    spaced = real[:3] + " " + real[3:]
+    assert client.post("/auth/email/verify", json={"email": "a@b.co", "code": spaced}).status_code == 200

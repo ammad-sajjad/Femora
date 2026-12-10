@@ -69,12 +69,12 @@ void main() {
     expect(find.byKey(const Key('auth_name')), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('auth_name')), 'Ayesha');
-    await tester.enterText(find.byKey(const Key('auth_email')), 'new@gmail.com');
+    await tester.enterText(find.byKey(const Key('auth_email')), 'newuser@gmail.com');
     await tester.enterText(find.byKey(const Key('auth_password')), 'secret123');
     await tester.tap(find.byKey(const Key('auth_submit')));
     await tester.pumpAndSettle();
 
-    expect(auth.calls, contains('registerWithEmail:new@gmail.com:Ayesha'));
+    expect(auth.calls, contains('registerWithEmail:newuser@gmail.com:Ayesha'));
   });
 
   testWidgets('a refused sign-in is explained in plain words and she can try again', (tester) async {

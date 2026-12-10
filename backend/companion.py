@@ -365,7 +365,11 @@ PER_DAY = int(os.environ.get("CHAT_PER_DAY", "400"))
 
 
 def client_id(request: Request) -> str:
-    return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "unknown")
+    """The visitor's own address. Behind Railway's proxy request.client is the proxy itself (100.64.x.x), which would
+    put every user in one shared rate limit, so the forwarded address comes first."""
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    return (request.headers.get("cf-connecting-ip") or forwarded or request.headers.get("x-real-ip")
+            or (request.client.host if request.client else "unknown"))
 
 
 def check_rate(cid: str) -> None:

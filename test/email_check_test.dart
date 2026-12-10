@@ -26,7 +26,7 @@ void main() {
 
   test('accepts real addresses', () {
     for (final ok in ['ayesha@gmail.com', 'Ayesha.Khan+femora@Yahoo.com', 'student@students.au.edu.pk', 'a.b@outlook.com',
-        'a@mail.com', 'a@ymail.com', 'a@live.com', 'a@hotmail.co.uk', 'a@yahoo.co.uk', 'a@gmx.com', 'a@aol.com', 'a@icloud.com']) {
+        'a@mail.com', 'ayesha@ymail.com', 'a@live.com', 'a@hotmail.co.uk', 'a@yahoo.co.uk', 'a@gmx.com', 'a@aol.com', 'a@icloud.com']) {
       expect(EmailCheck.formatProblem(ok), isNull, reason: ok);
     }
   });
@@ -47,5 +47,24 @@ void main() {
     for (final bad in ['', 'A', 'ammad@gmail.com', 'Ayesha123', 'Ayesha!', 'Ayesha_K', 'Ay  esha', 'x' * 31]) {
       expect(EmailCheck.nameProblem(bad), isNotNull, reason: bad);
     }
+  });
+
+  test('usernames Gmail, Yahoo and Outlook never give out are refused', () {
+    for (final bad in ['abc@gmail.com', 'ab.c@gmail.com', 'a_b_c_d_e@gmail.com', '${'x' * 31}@gmail.com', '12@yahoo.com',
+        'abc@yahoo.com', '_x@hotmail.com']) {
+      expect(EmailCheck.formatProblem(bad), contains('not a real'), reason: bad);
+    }
+    expect(EmailCheck.formatProblem('abc@gmail.com'), contains('Gmail usernames have 6 to 30'));
+    for (final ok in ['ayesha@gmail.com', 'ayesha.khan+femora@gmail.com', 'a.y.e.s.h.a@gmail.com', 'ayesha_k@yahoo.com',
+        'a@outlook.com']) {
+      expect(EmailCheck.formatProblem(ok), isNull, reason: ok);
+    }
+  });
+
+  test('new passwords need 8 characters with a letter and a number', () {
+    for (final bad in ['', 'abc123', 'abcdefgh', '12345678', ' secret123', 'x' * 129]) {
+      expect(EmailCheck.newPasswordProblem(bad), isNotNull, reason: bad);
+    }
+    expect(EmailCheck.newPasswordProblem('secret123'), isNull);
   });
 }

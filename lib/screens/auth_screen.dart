@@ -155,9 +155,16 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
       );
       return;
     }
+    final problem = EmailCheck.formatProblem(email);
+    if (problem != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(problem)));
+      return;
+    }
+    // Firebase does not say whether the address has an account (so strangers cannot test addresses), hence "if".
     if (await auth.resetPassword(email) && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('A link to set a new password has been sent to $email.')),
+        SnackBar(content: Text('If $email has a Femora password account, a link to set a new password is on its way. '
+            'Check your spam folder too.')),
       );
     }
   }
@@ -348,8 +355,9 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                                   ),
                                   onPressed: () => setState(() => _hidePassword = !_hidePassword),
                                 ),
-                                validator: (v) =>
-                                    (v == null || v.length < 6) ? 'Use at least six characters.' : null,
+                                validator: (v) => _registering
+                                    ? EmailCheck.newPasswordProblem(v)
+                                    : ((v == null || v.length < 6) ? 'Use at least six characters.' : null),
                               ),
                             ],
                           ),
@@ -854,7 +862,7 @@ class _EmailCodeSignInState extends State<_EmailCodeSignIn> {
             const SizedBox(height: 4),
             Text(
               waiting
-                  ? 'It can take a minute to arrive. Check your spam folder if you do not see it.'
+                  ? 'We sent it to ${auth.codeEmail}. It can take a minute to arrive. Check your spam folder if you do not see it.'
                   : 'We will email you a 6-digit code. No password needed.',
               style: const TextStyle(fontFamily: 'Inter', fontSize: 12.5, color: AppColors.textMuted, height: 1.4),
             ),
@@ -863,15 +871,20 @@ class _EmailCodeSignInState extends State<_EmailCodeSignIn> {
               key: waiting ? const Key('auth_email_code_input') : const Key('auth_email_code_address'),
               controller: waiting ? _code : _email,
               keyboardType: waiting ? TextInputType.number : TextInputType.emailAddress,
+              autocorrect: false,
+              enableSuggestions: !waiting,
+              maxLength: waiting ? 6 : 254,
+              inputFormatters: waiting ? [FilteringTextInputFormatter.digitsOnly] : [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
               style: const TextStyle(fontFamily: 'Inter', fontSize: 15, color: AppColors.textDark),
               decoration: InputDecoration(
-                hintText: waiting ? '6-digit code' : 'you@example.com',
+                hintText: waiting ? '6-digit code' : 'you@gmail.com',
+                counterText: '',
                 filled: true,
                 fillColor: AppColors.background,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
               ),
             ),
-            if (!waiting && _issue != null)
+            if (_issue != null)
               Padding(
                 key: const Key('auth_email_code_issue'),
                 padding: const EdgeInsets.only(top: 10),
@@ -889,6 +902,11 @@ class _EmailCodeSignInState extends State<_EmailCodeSignIn> {
                   ? null
                   : () async {
                       final state = context.read<AuthState>();
+                      if (waiting && _code.text.trim().length != 6) {
+                        setState(() => _issue = 'Please enter all 6 digits of the code.');
+                        return;
+                      }
+                      setState(() => _issue = null);
                       if (!waiting) {
                         final issue = await EmailCheck.problem(_email.text);
                         if (!mounted) return;
@@ -897,6 +915,7 @@ class _EmailCodeSignInState extends State<_EmailCodeSignIn> {
                       }
                       final ok = waiting ? await state.confirmCode(_code.text.trim()) : await state.sendCode(_email.text.trim());
                       if (ok && waiting && context.mounted) Navigator.pop(context);
+                      if (ok && !waiting) _code.clear();
                     },
               child: Container(
                 height: 50,
@@ -913,6 +932,41 @@ class _EmailCodeSignInState extends State<_EmailCodeSignIn> {
                 ),
               ),
             ),
+            if (waiting)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    TextButton(
+                      key: const Key('auth_email_code_change'),
+                      onPressed: auth.busy
+                          ? null
+                          : () {
+                              _code.clear();
+                              setState(() => _issue = null);
+                              context.read<AuthState>().cancelCode();
+                            },
+                      child: const Text('Use a different email'),
+                    ),
+                    TextButton(
+                      key: const Key('auth_email_code_resend'),
+                      onPressed: auth.busy
+                          ? null
+                          : () async {
+                              _code.clear();
+                              setState(() => _issue = null);
+                              final sent = await context.read<AuthState>().resendCode();
+                              if (sent && context.mounted) {
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(const SnackBar(content: Text('A new code is on its way.')));
+                              }
+                            },
+                      child: const Text('Send a new code'),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
