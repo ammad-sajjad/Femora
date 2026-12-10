@@ -846,6 +846,27 @@ class _EmailCodeSignInState extends State<_EmailCodeSignIn> {
     super.dispose();
   }
 
+  Future<void> _submit(bool waiting) async {
+    final state = context.read<AuthState>();
+    if (state.busy) return;
+    if (waiting && _code.text.trim().length != 6) {
+      setState(() => _issue = 'Please enter all 6 digits of the code.');
+      return;
+    }
+    setState(() => _issue = null);
+    if (!waiting) {
+      final issue = await EmailCheck.problem(_email.text);
+      if (!mounted) return;
+      setState(() => _issue = issue);
+      if (issue != null) return;
+    }
+    final ok = waiting ? await state.confirmCode(_code.text.trim()) : await state.sendCode(_email.text.trim());
+    if (!mounted) return;
+    if (ok && waiting) Navigator.pop(context);
+    if (ok && !waiting) _code.clear();
+    if (!ok && waiting) _code.clear(); // wrong code: empty the boxes for the next try
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthState>();
@@ -867,23 +888,25 @@ class _EmailCodeSignInState extends State<_EmailCodeSignIn> {
               style: const TextStyle(fontFamily: 'Inter', fontSize: 12.5, color: AppColors.textMuted, height: 1.4),
             ),
             const SizedBox(height: 14),
-            TextField(
-              key: waiting ? const Key('auth_email_code_input') : const Key('auth_email_code_address'),
-              controller: waiting ? _code : _email,
-              keyboardType: waiting ? TextInputType.number : TextInputType.emailAddress,
-              autocorrect: false,
-              enableSuggestions: !waiting,
-              maxLength: waiting ? 6 : 254,
-              inputFormatters: waiting ? [FilteringTextInputFormatter.digitsOnly] : [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
-              style: const TextStyle(fontFamily: 'Inter', fontSize: 15, color: AppColors.textDark),
-              decoration: InputDecoration(
-                hintText: waiting ? '6-digit code' : 'you@gmail.com',
-                counterText: '',
-                filled: true,
-                fillColor: AppColors.background,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+            if (waiting)
+              _CodeBoxes(controller: _code, enabled: !auth.busy, onCompleted: () => _submit(true))
+            else
+              TextField(
+                key: const Key('auth_email_code_address'),
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                maxLength: 254,
+                inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'\s'))],
+                style: const TextStyle(fontFamily: 'Inter', fontSize: 15, color: AppColors.textDark),
+                decoration: InputDecoration(
+                  hintText: 'you@gmail.com',
+                  counterText: '',
+                  filled: true,
+                  fillColor: AppColors.background,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+                ),
               ),
-            ),
             if (_issue != null)
               Padding(
                 key: const Key('auth_email_code_issue'),
@@ -898,25 +921,7 @@ class _EmailCodeSignInState extends State<_EmailCodeSignIn> {
             const SizedBox(height: 14),
             GestureDetector(
               key: const Key('auth_email_code_submit'),
-              onTap: auth.busy
-                  ? null
-                  : () async {
-                      final state = context.read<AuthState>();
-                      if (waiting && _code.text.trim().length != 6) {
-                        setState(() => _issue = 'Please enter all 6 digits of the code.');
-                        return;
-                      }
-                      setState(() => _issue = null);
-                      if (!waiting) {
-                        final issue = await EmailCheck.problem(_email.text);
-                        if (!mounted) return;
-                        setState(() => _issue = issue);
-                        if (issue != null) return;
-                      }
-                      final ok = waiting ? await state.confirmCode(_code.text.trim()) : await state.sendCode(_email.text.trim());
-                      if (ok && waiting && context.mounted) Navigator.pop(context);
-                      if (ok && !waiting) _code.clear();
-                    },
+              onTap: auth.busy ? null : () => _submit(waiting),
               child: Container(
                 height: 50,
                 decoration: BoxDecoration(
@@ -969,6 +974,105 @@ class _EmailCodeSignInState extends State<_EmailCodeSignIn> {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Six boxes for the emailed code. One hidden field takes the typing (and pasting, and the keyboard's
+/// "from Messages/Gmail" suggestion); the boxes only show it. Fills in → confirms by itself.
+class _CodeBoxes extends StatefulWidget {
+  const _CodeBoxes({required this.controller, required this.onCompleted, this.enabled = true});
+
+  final TextEditingController controller;
+  final VoidCallback onCompleted;
+  final bool enabled;
+
+  @override
+  State<_CodeBoxes> createState() => _CodeBoxesState();
+}
+
+class _CodeBoxesState extends State<_CodeBoxes> {
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_changed);
+    _focus.addListener(_changed);
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_changed);
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = widget.controller.text;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _focus.requestFocus(),
+      child: Stack(
+        children: [
+          // The real field, invisible, under the boxes.
+          Positioned.fill(
+            child: Opacity(
+              opacity: 0,
+              child: TextField(
+                key: const Key('auth_email_code_input'),
+                controller: widget.controller,
+                focusNode: _focus,
+                autofocus: true,
+                enabled: widget.enabled,
+                keyboardType: TextInputType.number,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                maxLength: 6,
+                showCursor: false,
+                enableInteractiveSelection: false,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+                decoration: const InputDecoration(counterText: '', border: InputBorder.none),
+                onChanged: (v) {
+                  if (v.length == 6) widget.onCompleted();
+                },
+              ),
+            ),
+          ),
+          IgnorePointer(
+            child: Row(
+              spacing: 8,
+              children: List.generate(6, (i) {
+                final filled = i < text.length;
+                final current = _focus.hasFocus && (i == text.length || (i == 5 && text.length == 6));
+                return Expanded(
+                  child: Container(
+                    key: Key('auth_code_box_$i'),
+                    height: 56,
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: current ? AppColors.accentPink : (filled ? const Color(0xFFE7B9C9) : const Color(0xFFEDE6EA)),
+                        width: current ? 2 : 1.2,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      filled ? text[i] : '',
+                      style: const TextStyle(fontFamily: 'Inter', fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.textDark),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ],
       ),
     );
   }

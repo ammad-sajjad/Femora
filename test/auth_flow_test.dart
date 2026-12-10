@@ -125,11 +125,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(auth.calls, contains('sendEmailCode:ayesha@gmail.com'));
 
+    expect(find.byKey(const Key('auth_code_box_5')), findsOneWidget); // six boxes, not one field
+    // Typing all six digits confirms by itself, no button press needed.
     await tester.enterText(find.byKey(const Key('auth_email_code_input')), '123456');
-    await tester.tap(find.byKey(const Key('auth_email_code_submit')));
     await tester.pumpAndSettle();
     expect(auth.calls, contains('confirmEmailCode:123456'));
     expect(auth.current?.email, 'ayesha@gmail.com');
+  });
+
+  testWidgets('a made-up address is told it does not exist while she waits for the code', (tester) async {
+    _tallScreen(tester);
+    final auth = FakeAuth()..bouncing.add('qzvxkwmtr123@gmail.com');
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(_screen(auth));
+
+    await tester.tap(find.byKey(const Key('auth_email_code')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('auth_email_code_address')), 'qzvxkwmtr123@gmail.com');
+    await tester.tap(find.byKey(const Key('auth_email_code_submit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('auth_code_box_0')), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 5)); // the background delivery check runs
+    await tester.pumpAndSettle();
+    expect(find.text('This email address does not exist. Please check it and try again.'), findsWidgets);
+    expect(find.byKey(const Key('auth_email_code_address')), findsOneWidget); // back to the email box
   });
 
   testWidgets('two accounts on one phone never see each other\'s results', (tester) async {

@@ -71,6 +71,13 @@ class FakeAuth implements AuthService {
     return _succeed(const AppUser(id: 'uid-guest', isGuest: true));
   }
 
+  /// Addresses whose code "bounces", as a mail server would say for a mailbox that does not exist.
+  final bouncing = <String>{};
+
+  @override
+  Future<String?> emailCodeProblem(String email) async =>
+      bouncing.contains(email) ? 'This email address does not exist. Please check it and try again.' : null;
+
   @override
   Future<void> sendEmailCode(String email) async {
     calls.add('sendEmailCode:$email');

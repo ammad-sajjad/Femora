@@ -22,7 +22,8 @@ def fake_services(monkeypatch):
     monkeypatch.setattr(email_otp, "_delivery_result", lambda to, mid: None)
     monkeypatch.setattr(email_otp, "_events", lambda to, mid: set())
     monkeypatch.setattr(email_otp, "_account_disabled", lambda email: False)
-    for store in (email_otp._pending, email_otp._client_starts, email_otp._email_codes, email_otp._bounced):
+    for store in (email_otp._pending, email_otp._client_starts, email_otp._email_codes, email_otp._bounced,
+                  email_otp._delivered):
         store.clear()
     email_otp._day_count.update(day="", count=0)
     return sent
@@ -189,3 +190,51 @@ def test_delivery_check_reads_bounces_and_survives_brevo_busy(monkeypatch):
     assert REAL_DELIVERY("x@gmail.com", "<m>") is False and "x@gmail.com" in email_otp._bounced
     monkeypatch.setattr(email_otp, "_events", lambda to, mid: {"requests", "delivered"})
     assert REAL_DELIVERY("y@gmail.com", "<m>") is True
+
+
+def test_webhook_needs_the_secret(monkeypatch):
+    monkeypatch.setenv("BREVO_WEBHOOK_SECRET", "s3cret")
+    assert client.post("/auth/email/brevo-events/wrong", json={"event": "hard_bounce", "email": "a@b.co"}).status_code == 404
+    assert "a@b.co" not in email_otp._bounced
+    monkeypatch.delenv("BREVO_WEBHOOK_SECRET")
+    assert client.post("/auth/email/brevo-events/s3cret", json={"event": "hard_bounce", "email": "a@b.co"}).status_code == 404
+
+
+def test_a_webhook_bounce_shows_up_while_she_waits(fake_services, monkeypatch):
+    monkeypatch.setenv("BREVO_WEBHOOK_SECRET", "s3cret")
+    assert client.post("/auth/email/start", json={"email": "qzvxkwmtr123@gmail.com"}).status_code == 200
+    assert client.post("/auth/email/status", json={"email": "qzvxkwmtr123@gmail.com"}).json()["state"] == "pending"
+    r = client.post("/auth/email/brevo-events/s3cret",
+                    json={"event": "hard_bounce", "email": "QZVXKWMTR123@gmail.com", "message-id": "<m>"})
+    assert r.status_code == 200
+    st = client.post("/auth/email/status", json={"email": "qzvxkwmtr123@gmail.com"}).json()
+    assert st["state"] == "bounced" and "does not exist" in st["detail"]
+    code = fake_services["qzvxkwmtr123@gmail.com"]
+    assert client.post("/auth/email/verify", json={"email": "qzvxkwmtr123@gmail.com", "code": code}).status_code != 200
+    assert client.post("/auth/email/start", json={"email": "qzvxkwmtr123@gmail.com"}).status_code == 422
+
+
+def test_a_delivered_code_is_reported(fake_services, monkeypatch):
+    monkeypatch.setenv("BREVO_WEBHOOK_SECRET", "s3cret")
+    client.post("/auth/email/start", json={"email": "ayesha.khan@gmail.com"})
+    client.post("/auth/email/brevo-events/s3cret", json={"event": "delivered", "email": "ayesha.khan@gmail.com"})
+    assert client.post("/auth/email/status", json={"email": "ayesha.khan@gmail.com"}).json()["state"] == "delivered"
+
+
+def test_start_waits_for_the_webhook_and_refuses_a_bounce(monkeypatch):
+    monkeypatch.setenv("BREVO_WEBHOOK_SECRET", "s3cret")
+    monkeypatch.setenv("BREVO_API_KEY", "k")
+    email_otp._bounced["gone.user1@gmail.com"] = email_otp.time.time()
+    assert REAL_DELIVERY("gone.user1@gmail.com", "<m>", wait=1) is False
+    email_otp._delivered["here.user1@gmail.com"] = email_otp.time.time()
+    assert REAL_DELIVERY("here.user1@gmail.com", "<m>", wait=1) is True
+    assert REAL_DELIVERY("quiet.user1@gmail.com", "<m>", wait=0.5) is None
+
+
+def test_status_falls_back_to_brevos_report_when_the_webhook_is_late(fake_services, monkeypatch):
+    monkeypatch.setenv("BREVO_WEBHOOK_SECRET", "s3cret")
+    monkeypatch.setattr(email_otp, "_send_email", lambda to, code: fake_services.__setitem__(to, code) or "<m2>")
+    assert client.post("/auth/email/start", json={"email": "late.hook123@gmail.com"}).status_code == 200
+    monkeypatch.setattr(email_otp, "_events", lambda to, mid: {"requests", "hardBounces"})
+    st = client.post("/auth/email/status", json={"email": "late.hook123@gmail.com"}).json()
+    assert st["state"] == "bounced"

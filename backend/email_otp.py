@@ -239,6 +239,48 @@ def _events(to: str, message_id: str) -> set[str] | None:
         return None
 
 
+_delivered: dict[str, float] = {}  # address -> when a mail server last accepted a code for it (from the webhook)
+WEBHOOK_BOUNCES = {"hard_bounce", "invalid_email", "blocked", "hardBounces", "invalid"}
+
+
+def _webhook_on() -> bool:
+    return bool(os.environ.get("BREVO_WEBHOOK_SECRET"))
+
+
+def _record(to: str, events: set[str] | None) -> bool | None:
+    """Stores what Brevo's delivery report says: False bounced, True delivered, None not known yet."""
+    if not events:
+        return None
+    with _lock:
+        if events & BOUNCE_EVENTS:
+            _bounced[to] = time.time()
+            return False
+        if "delivered" in events:
+            _delivered[to] = time.time()
+            return True
+    return None
+
+
+def _wait_for_webhook(to: str, since: float, wait: float, message_id: str | None = None) -> bool | None:
+    """Watches the webhook's reports (instant, no rate limit) and, as a backup, reads Brevo's delivery report
+    a few times. False bounced, True delivered, None not known in time."""
+    start = time.time()
+    api_checks = [3.0, 7.0, 11.0]
+    while time.time() - start < wait:
+        with _lock:
+            if _bounced.get(to, 0) >= since:
+                return False
+            if _delivered.get(to, 0) >= since:
+                return True
+        if message_id and api_checks and time.time() - start >= api_checks[0]:
+            api_checks.pop(0)
+            result = _record(to, _events(to, message_id))
+            if result is not None:
+                return result
+        time.sleep(0.25)
+    return None
+
+
 def _delivery_result(to: str, message_id: str | None, wait: float = DELIVERY_WAIT_SECONDS) -> bool | None:
     """Asks Brevo what the receiving mail server said: False if the mailbox does not exist (hard bounce, invalid,
     blocked after an earlier bounce), True once delivered, None if neither is known yet. Gmail, Outlook and Yahoo
@@ -246,6 +288,8 @@ def _delivery_result(to: str, message_id: str | None, wait: float = DELIVERY_WAI
     Brevo limits how often its statistics can be read, so it is asked only a few times, spaced out."""
     if not os.environ.get("BREVO_API_KEY") or not message_id:
         return None
+    if _webhook_on():
+        return _wait_for_webhook(to, time.time() - 2, wait, message_id)
     start = time.time()
     for at in (2.5, 5.5, 9.0, wait):
         if at > wait:
@@ -379,7 +423,8 @@ def verify(req: EmailVerify):
             raise HTTPException(401, "That code is not correct. " + (f"{left} tries left." if left else "Please ask for a new one."))
         message_id = entry.get("message_id")
     # A bounce that arrived after "code sent" still counts: such an address never gets an account.
-    if message_id and _bounced.get(email) is None and BOUNCE_EVENTS & (_events(email, message_id) or set()):
+    if (message_id and not _webhook_on() and _bounced.get(email) is None
+            and BOUNCE_EVENTS & (_events(email, message_id) or set())):
         with _lock:
             _bounced[email] = time.time()
     with _lock:
@@ -388,3 +433,61 @@ def verify(req: EmailVerify):
             raise HTTPException(422, NO_SUCH_MAILBOX)
         _pending.pop(email, None)
     return EmailToken(token=_custom_token(email))
+
+
+class EmailStatus(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+
+@router.post("/auth/email/status")
+def status(req: EmailStatus):
+    """What the mail server said about the code just sent: the app asks this while she waits, so a made-up
+    address is told it does not exist within seconds. Answers only for an address that has a code waiting."""
+    email = _normalise(req.email)
+    with _lock:
+        entry = _pending.get(email)
+        if entry is None:
+            return {"state": "bounced" if email in _bounced else "none"}
+        if _bounced.get(email, 0) >= entry["sent"] - 2:
+            _pending.pop(email, None)
+            return {"state": "bounced", "detail": NO_SUCH_MAILBOX}
+        if _delivered.get(email, 0) >= entry["sent"] - 2:
+            return {"state": "delivered"}
+        message_id = entry.get("message_id")
+        ask_api = message_id and time.time() - entry.get("api_checked", 0) >= 6
+        if ask_api:
+            entry["api_checked"] = time.time()
+    # Backup for a late or missing webhook: Brevo's own delivery report, at most once every 6 seconds per address.
+    if ask_api and _record(email, _events(email, message_id)) is False:
+        with _lock:
+            _pending.pop(email, None)
+        return {"state": "bounced", "detail": NO_SUCH_MAILBOX}
+    return {"state": "pending"}
+
+
+@router.post("/auth/email/brevo-events/{secret}")
+async def brevo_events(secret: str, request: Request):
+    """Brevo's transactional webhook (hard bounce, invalid, blocked, delivered). The secret in the path is
+    BREVO_WEBHOOK_SECRET, so nobody else can mark addresses as bounced."""
+    expected = os.environ.get("BREVO_WEBHOOK_SECRET", "")
+    if not expected or not hmac.compare_digest(secret, expected):
+        raise HTTPException(404, "Not Found")
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(400, "Bad payload")
+    items = payload if isinstance(payload, list) else [payload]
+    now = time.time()
+    with _lock:
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            email, event = str(item.get("email", "")).strip().lower(), item.get("event")
+            if not email:
+                continue
+            if event in WEBHOOK_BOUNCES:
+                _bounced[email] = now
+                print(f"[email_otp] webhook: {event} for an address")
+            elif event == "delivered":
+                _delivered[email] = now
+    return {"ok": True}

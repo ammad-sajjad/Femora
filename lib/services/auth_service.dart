@@ -49,6 +49,9 @@ abstract class AuthService {
 
   Future<AppUser> confirmEmailCode({required String email, required String code});
 
+  /// While she waits for a code: the reason it can never arrive (the mailbox does not exist), or null.
+  Future<String?> emailCodeProblem(String email);
+
   Future<void> signOut();
 
   /// False once the account has been deactivated or deleted (e.g. from the admin panel). A failed network
@@ -279,6 +282,23 @@ class FirebaseAuthService implements AuthService {
     return _guard(() => _auth.signInWithCustomToken(token));
   }
 
+  @override
+  Future<String?> emailCodeProblem(String email) async {
+    try {
+      final r = await http
+          .post(Uri.parse('${ApiService.baseUrl}/auth/email/status'),
+              headers: {'Content-Type': 'application/json'}, body: jsonEncode({'email': email.trim()}))
+          .timeout(const Duration(seconds: 15));
+      if (r.statusCode != 200) return null;
+      final data = jsonDecode(r.body) as Map<String, dynamic>;
+      if (data['state'] != 'bounced') return null;
+      final detail = data['detail'];
+      return detail is String ? detail : 'This email address does not exist. Please check it and try again.';
+    } catch (_) {
+      return null; // no connection: keep waiting, the code may still arrive
+    }
+  }
+
   /// The email code lives on the Femora server, which emails it and swaps a correct code for a Firebase token.
   Future<Map<String, dynamic>> _postToServer(String path, Map<String, String> body) async {
     final http.Response r;
@@ -393,6 +413,9 @@ class GuestAuthService implements AuthService {
     _controller.add(_user);
     return _user!;
   }
+
+  @override
+  Future<String?> emailCodeProblem(String email) async => null;
 
   @override
   Future<bool> stillActive() async => true;

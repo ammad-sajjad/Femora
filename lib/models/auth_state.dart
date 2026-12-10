@@ -97,16 +97,47 @@ class AuthState extends ChangeNotifier {
 
   Future<bool> continueAsGuest() => _run(() => _service.continueAsGuest());
 
-  Future<bool> sendCode(String email) => _run(() async {
-        await _service.sendEmailCode(email);
-        _codeEmail = email;
-      });
+  Future<bool> sendCode(String email) async {
+    final ok = await _run(() async {
+      await _service.sendEmailCode(email);
+      _codeEmail = email;
+    });
+    if (ok) _watchDelivery();
+    return ok;
+  }
+
+  /// For the code's 10-minute life, asks every few seconds whether the mail server refused it.
+  /// A made-up address is then told so straight away, instead of waiting for a code that never comes.
+  Timer? _deliveryTimer;
+  static Duration deliveryCheckEvery = const Duration(seconds: 4);
+
+  void _watchDelivery() {
+    _deliveryTimer?.cancel();
+    var checks = 0;
+    _deliveryTimer = Timer.periodic(deliveryCheckEvery, (t) async {
+      final email = _codeEmail;
+      if (email == null || ++checks > 150) {
+        t.cancel();
+        return;
+      }
+      final problem = await _service.emailCodeProblem(email);
+      if (problem != null && _codeEmail == email) {
+        t.cancel();
+        _codeEmail = null;
+        _error = problem;
+        notifyListeners();
+      }
+    });
+  }
 
   /// Sends a fresh code to the address she is already waiting on.
   Future<bool> resendCode() {
     final email = _codeEmail;
     if (email == null) return Future.value(false);
-    return _run(() => _service.sendEmailCode(email));
+    return _run(() => _service.sendEmailCode(email)).then((ok) {
+      if (ok) _watchDelivery();
+      return ok;
+    });
   }
 
   Future<bool> confirmCode(String code) => _run(() async {
@@ -120,9 +151,11 @@ class AuthState extends ChangeNotifier {
           rethrow;
         }
         _codeEmail = null;
+        _deliveryTimer?.cancel();
       });
 
   void cancelCode() {
+    _deliveryTimer?.cancel();
     _codeEmail = null;
     _error = null;
     notifyListeners();
@@ -150,6 +183,7 @@ class AuthState extends ChangeNotifier {
   @override
   void dispose() {
     _checkTimer?.cancel();
+    _deliveryTimer?.cancel();
     _sub?.cancel();
     super.dispose();
   }
