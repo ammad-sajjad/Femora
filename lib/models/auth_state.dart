@@ -54,6 +54,10 @@ class AuthState extends ChangeNotifier {
   bool get awaitingCode => _codeEmail != null;
   String? get codeEmail => _codeEmail;
 
+  /// Set when the mail server said the code's address does not exist. The code screen stays put and shows it.
+  String? _codeProblem;
+  String? get codeProblem => _codeProblem;
+
   void clearError() {
     if (_error == null && _notice == null) return;
     _error = null;
@@ -74,7 +78,7 @@ class AuthState extends ChangeNotifier {
       _notice = e.message;
       return false;
     } on AuthException catch (e) {
-      _error = e.message;
+      _error = e.message.isEmpty ? null : e.message;
       return false;
     } catch (_) {
       _error = 'Something went wrong. Please try again.';
@@ -113,6 +117,7 @@ class AuthState extends ChangeNotifier {
 
   void _watchDelivery() {
     _deliveryTimer?.cancel();
+    _codeProblem = null;
     var checks = 0;
     _deliveryTimer = Timer.periodic(deliveryCheckEvery, (t) async {
       final email = _codeEmail;
@@ -123,8 +128,7 @@ class AuthState extends ChangeNotifier {
       final problem = await _service.emailCodeProblem(email);
       if (problem != null && _codeEmail == email) {
         t.cancel();
-        _codeEmail = null;
-        _error = problem;
+        _codeProblem = problem;
         notifyListeners();
       }
     });
@@ -147,7 +151,11 @@ class AuthState extends ChangeNotifier {
           await _service.confirmEmailCode(email: email, code: code);
         } on AuthException catch (e) {
           // The address turned out not to exist: no code will ever arrive, so go back to the email box.
-          if (e.message.contains('does not exist')) _codeEmail = null;
+          if (e.message.contains('does not exist')) {
+            _deliveryTimer?.cancel();
+            _codeProblem = e.message;
+            throw AuthException(''); // shown once, as the code problem, not twice
+          }
           rethrow;
         }
         _codeEmail = null;
@@ -156,6 +164,7 @@ class AuthState extends ChangeNotifier {
 
   void cancelCode() {
     _deliveryTimer?.cancel();
+    _codeProblem = null;
     _codeEmail = null;
     _error = null;
     notifyListeners();

@@ -33,7 +33,7 @@ CODES_PER_EMAIL_PER_HOUR = 5
 STARTS_PER_CLIENT_PER_15_MIN = 8
 CODES_PER_DAY = 250
 # After Brevo accepts an email, how long to wait for the receiving server's answer (delivered, or "no such mailbox")
-DELIVERY_WAIT_SECONDS = 12
+DELIVERY_WAIT_SECONDS = 6
 EMAIL_RE = re.compile(r"^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*"
                       r"@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}$")
 
@@ -265,19 +265,23 @@ def _wait_for_webhook(to: str, since: float, wait: float, message_id: str | None
     """Watches the webhook's reports (instant, no rate limit) and, as a backup, reads Brevo's delivery report
     a few times. False bounced, True delivered, None not known in time."""
     start = time.time()
-    api_checks = [3.0, 7.0, 11.0]
+    api_checks = [3.0, 5.5]  # Brevo allows few report reads; the webhook is the main signal
     while time.time() - start < wait:
         with _lock:
             if _bounced.get(to, 0) >= since:
+                print(f"[email_otp] webhook said bounced after {time.time() - start:.1f}s")
                 return False
             if _delivered.get(to, 0) >= since:
+                print(f"[email_otp] webhook said delivered after {time.time() - start:.1f}s")
                 return True
         if message_id and api_checks and time.time() - start >= api_checks[0]:
             api_checks.pop(0)
             result = _record(to, _events(to, message_id))
             if result is not None:
+                print(f"[email_otp] report said {'delivered' if result else 'bounced'} after {time.time() - start:.1f}s")
                 return result
-        time.sleep(0.25)
+        time.sleep(0.2)
+    print(f"[email_otp] no answer from the mail server within {wait:.0f}s")
     return None
 
 
@@ -394,14 +398,15 @@ def start(req: EmailStart, request: Request):
     code = f"{secrets.randbelow(1_000_000):06d}"
     message_id = _send_email(email, code)
     # Only a real mailbox gets a usable code: if the receiving server says it does not exist, the code is dropped.
-    if _delivery_result(email, message_id) is False:
+    result = _delivery_result(email, message_id)
+    if result is False:
         raise HTTPException(422, NO_SUCH_MAILBOX)
     with _lock:
         _pending[email] = {"hash": _hash(email, code), "expires": now + CODE_TTL_SECONDS, "sent": now, "attempts": 0,
                            "message_id": message_id}
         _email_codes.setdefault(email, []).append(now)
         _day_count["count"] += 1
-    return {"sent": True}
+    return {"sent": True, "confirmed": result is True}
 
 
 @router.post("/auth/email/verify", response_model=EmailToken)
@@ -454,7 +459,7 @@ def status(req: EmailStatus):
         if _delivered.get(email, 0) >= entry["sent"] - 2:
             return {"state": "delivered"}
         message_id = entry.get("message_id")
-        ask_api = message_id and time.time() - entry.get("api_checked", 0) >= 6
+        ask_api = message_id and time.time() - entry.get("api_checked", 0) >= 10
         if ask_api:
             entry["api_checked"] = time.time()
     # Backup for a late or missing webhook: Brevo's own delivery report, at most once every 6 seconds per address.

@@ -888,8 +888,29 @@ class _EmailCodeSignInState extends State<_EmailCodeSignIn> {
               style: const TextStyle(fontFamily: 'Inter', fontSize: 12.5, color: AppColors.textMuted, height: 1.4),
             ),
             const SizedBox(height: 14),
+            if (waiting && auth.codeProblem != null)
+              Container(
+                key: const Key('auth_email_code_bounced'),
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: const Color(0xFFFDECF1), borderRadius: BorderRadius.circular(14)),
+                child: Row(
+                  children: [
+                    const Icon(Icons.error_outline, color: AppColors.accentPink, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(auth.codeProblem!,
+                          style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.textDark, height: 1.35)),
+                    ),
+                  ],
+                ),
+              ),
             if (waiting)
-              _CodeBoxes(controller: _code, enabled: !auth.busy, onCompleted: () => _submit(true))
+              Opacity(
+                opacity: auth.codeProblem != null ? 0.4 : 1,
+                child: _CodeBoxes(
+                    controller: _code, enabled: !auth.busy && auth.codeProblem == null, onCompleted: () => _submit(true)),
+              )
             else
               TextField(
                 key: const Key('auth_email_code_address'),
@@ -921,12 +942,12 @@ class _EmailCodeSignInState extends State<_EmailCodeSignIn> {
             const SizedBox(height: 14),
             GestureDetector(
               key: const Key('auth_email_code_submit'),
-              onTap: auth.busy ? null : () => _submit(waiting),
+              onTap: auth.busy || (waiting && auth.codeProblem != null) ? null : () => _submit(waiting),
               child: Container(
                 height: 50,
                 decoration: BoxDecoration(
-                  gradient: auth.busy ? null : AppColors.buttonGradient,
-                  color: auth.busy ? const Color(0xFFD9C3CC) : null,
+                  gradient: auth.busy || (waiting && auth.codeProblem != null) ? null : AppColors.buttonGradient,
+                  color: auth.busy || (waiting && auth.codeProblem != null) ? const Color(0xFFD9C3CC) : null,
                   borderRadius: BorderRadius.circular(25),
                 ),
                 child: Center(
@@ -937,6 +958,16 @@ class _EmailCodeSignInState extends State<_EmailCodeSignIn> {
                 ),
               ),
             ),
+            if (!waiting && auth.busy)
+              const Padding(
+                key: Key('auth_email_code_checking'),
+                padding: EdgeInsets.only(top: 10),
+                child: Text(
+                  'Checking that this email address is real and sending your code. This takes a few seconds.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontFamily: 'Inter', fontSize: 12.5, color: AppColors.textMuted, height: 1.4),
+                ),
+              ),
             if (waiting)
               Padding(
                 padding: const EdgeInsets.only(top: 6),

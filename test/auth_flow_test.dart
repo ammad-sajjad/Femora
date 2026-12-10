@@ -148,8 +148,14 @@ void main() {
 
     await tester.pump(const Duration(seconds: 5)); // the background delivery check runs
     await tester.pumpAndSettle();
-    expect(find.text('This email address does not exist. Please check it and try again.'), findsWidgets);
-    expect(find.byKey(const Key('auth_email_code_address')), findsOneWidget); // back to the email box
+    // Shown in place, once; the screen does not jump back by itself.
+    expect(find.text('This email address does not exist. Please check it and try again.'), findsOneWidget);
+    expect(find.byKey(const Key('auth_email_code_bounced')), findsOneWidget);
+    expect(find.byKey(const Key('auth_code_box_0')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('auth_email_code_change')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('auth_email_code_address')), findsOneWidget);
+    expect(find.byKey(const Key('auth_email_code_bounced')), findsNothing);
   });
 
   testWidgets('two accounts on one phone never see each other\'s results', (tester) async {
