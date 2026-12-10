@@ -47,8 +47,11 @@ _load_env()
 
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
 CHAT_MODEL = os.environ.get("GEMINI_CHAT_MODEL", "gemini-3.6-flash")  # written answers: the stronger free model
-CHAT_MODEL_FAST = os.environ.get("GEMINI_CHAT_MODEL_FAST", "gemini-3.1-flash-lite")  # spoken answers, and the backup
-STT_MODEL = os.environ.get("GEMINI_STT_MODEL", "gemini-3.1-flash-lite")
+CHAT_MODEL_FAST = os.environ.get("GEMINI_CHAT_MODEL_FAST", "gemini-3.5-flash-lite")  # spoken answers, and the backup
+# Tried when both models above are overloaded (Gemini answers 503 "high demand" at busy times); separate capacity.
+CHAT_MODELS_BACKUP = [m.strip() for m in os.environ.get("GEMINI_CHAT_MODELS_BACKUP", "gemini-3.5-flash,gemini-3-flash-preview,gemini-flash-lite-latest,gemini-3.1-flash-lite").split(",") if m.strip()]
+CHAT_DEADLINE_SECONDS = 45
+STT_MODEL = os.environ.get("GEMINI_STT_MODEL", "gemini-3.5-flash-lite")
 TTS_MODEL = os.environ.get("GEMINI_TTS_MODEL", "gemini-3.1-flash-tts-preview")
 TTS_MODEL_BACKUP = os.environ.get("GEMINI_TTS_MODEL_BACKUP", "gemini-2.5-flash-preview-tts")  # free tier allows about 10 voice requests a day per model
 TTS_VOICE = os.environ.get("GEMINI_TTS_VOICE", "Kore")
@@ -265,18 +268,30 @@ def gemini_chat(req: ChatRequest, lang: str, topics: list | None = None, meds: l
     # for a short think; a low thinking level keeps replies quick.
     order = (CHAT_MODEL_FAST, CHAT_MODEL) if req.brief else (CHAT_MODEL, CHAT_MODEL_FAST)
     last = None
-    for model in dict.fromkeys(order):
-        body = {**base, "generationConfig": {
-            "temperature": 0.5,
-            "maxOutputTokens": 1200 if req.brief else 4000,
-            "thinkingConfig": {"thinkingLevel": "minimal" if model == CHAT_MODEL_FAST else "low"}}}
-        try:
-            text = _text_of(_post(model, body, timeout=40))
-            if text:
-                return text
-            last = GeminiError("empty reply")
-        except GeminiError as e:
-            last = e
+    started = time.time()
+    for model in dict.fromkeys([*order, *CHAT_MODELS_BACKUP]):
+        config = {"temperature": 0.5, "maxOutputTokens": 1200 if req.brief else 4000}
+        if model.startswith("gemini-3"):  # the "-latest" aliases may point at models without thinking levels
+            config["thinkingConfig"] = {"thinkingLevel": "minimal" if model == CHAT_MODEL_FAST else "low"}
+        body = {**base, "generationConfig": config}
+        for attempt in range(2):  # one quick retry: "high demand" usually clears within a second or two
+            left = CHAT_DEADLINE_SECONDS - (time.time() - started)
+            if left < 5:
+                raise last or GeminiError("out of time")
+            try:
+                text = _text_of(_post(model, body, timeout=min(30, left)))
+                if text:
+                    if attempt or model not in order[:1]:
+                        print(f"[companion] answered by {model} (attempt {attempt + 1})")
+                    return text
+                last = GeminiError("empty reply")
+                break
+            except GeminiError as e:
+                last = e
+                print(f"[companion] {model} failed: {e}")
+                if str(e) not in ("http 503", "http 500", "TimeoutError", "URLError"):
+                    break  # quota used up (429) or a refused request: go straight to the next model
+                time.sleep(1.2)
     raise last or GeminiError("failed")
 
 
@@ -292,7 +307,14 @@ def _transcribe_once(audio: bytes, mime: str, lang: str, strict: bool) -> str:
                  "If there is no clear speech, reply with an empty string."},
         {"inlineData": {"mimeType": mime, "data": base64.b64encode(audio).decode()}}]}],
         "generationConfig": {"temperature": 0.0, "maxOutputTokens": 500}}
-    return _text_of(_post(STT_MODEL, body, timeout=40))
+    last = None
+    for model in dict.fromkeys([STT_MODEL, *CHAT_MODELS_BACKUP]):  # same backups as chat: each has its own capacity
+        try:
+            return _text_of(_post(model, body, timeout=25))
+        except GeminiError as e:
+            print(f"[companion] transcription with {model} failed: {e}")
+            last = e
+    raise last or GeminiError("failed")
 
 
 def gemini_transcribe(audio: bytes, mime: str, lang: str) -> str:
@@ -338,6 +360,24 @@ def gemini_speak(text: str) -> bytes:
 
 # ---------------------------------------------------------------- fallback (no key, no network, model refused)
 
+BRIEF_MAX_WORDS = 60
+
+
+def shorten_for_speech(text: str) -> str:
+    """Spoken answers must stay short (about a second per five words): keep whole sentences up to ~60 words."""
+    if len(text.split()) <= BRIEF_MAX_WORDS:
+        return text
+    sentences = re.split(r"(?<=[.!?۔؟])\s+", " ".join(text.split()))
+    kept, words = [], 0
+    for sentence in sentences:
+        n = len(sentence.split())
+        if kept and words + n > BRIEF_MAX_WORDS:
+            break
+        kept.append(sentence)
+        words += n
+    return " ".join(kept)
+
+
 def fallback_reply(req: ChatRequest, lang: str) -> str:
     last = req.messages[-1].text.lower()
     ctx = (req.context or "").strip()
@@ -349,10 +389,18 @@ def fallback_reply(req: ChatRequest, lang: str) -> str:
             return ("آپ کے حالیہ نتائج کا خلاصہ: " + body + " یہ صرف ابتدائی اندازے ہیں، تشخیص نہیں۔ براہِ کرم تصدیق کے لیے ڈاکٹر سے مشورہ کریں۔")
         return ("Here is a summary of your latest results in the app: " + body +
                 " These are screening estimates, not a diagnosis. Please talk to a doctor to confirm anything that worries you.")
+    topics, _ = retrieve(req)
+    if topics:  # the AI is busy, but Femora's own trusted notes still answer the question
+        t = topics[0]
+        if lang == "ur":
+            return ("میری AI سروس اس وقت مصروف ہے، اس لیے یہ معلومات " + t.source + " سے ہیں (انگریزی میں):\n\n" + t.text +
+                    "\n\nتھوڑی دیر بعد دوبارہ پوچھیں تو میں تفصیل سے جواب دوں گی۔")
+        return (f"My AI service is busy right now, so here is trusted guidance from {t.source}:\n\n{t.text}"
+                "\n\nAsk me again in a minute for a fuller, personal answer.")
     if lang == "ur":
-        return "میں اس وقت پوری طرح جواب نہیں دے سکتی۔ آپ اپنے نتائج کے بارے میں پوچھ سکتی ہیں، اور صحت کے کسی بھی فکر والے مسئلے کے لیے ڈاکٹر سے رابطہ کریں۔"
-    return ("I can't give a full answer right now. You can ask me about your results in the app, and for anything that worries you about your health "
-            "please speak to a doctor.")
+        return "میری AI سروس اس وقت مصروف ہے۔ براہِ کرم ایک منٹ بعد دوبارہ پوچھیں۔ اگر کوئی فوری مسئلہ ہے تو ڈاکٹر سے رابطہ کریں یا 1122 پر کال کریں۔"
+    return ("My AI service is busy right now. Please ask me again in a minute. "
+            "If something feels urgent, contact a doctor or call Rescue 1122.")
 
 
 # ---------------------------------------------------------------- rate limit
@@ -420,10 +468,15 @@ def respond(req: ChatRequest) -> ChatResponse:
     source = "gemini"
     try:
         reply = gemini_chat(req, lang, topics, meds)
+        if req.brief:
+            reply = shorten_for_speech(reply)
     except GeminiError:
         source, reply, topics = "fallback", fallback_reply(req, lang), []
     if note and note not in reply:
         reply = note + "\n\n" + reply if flag in ("emergency", "self_harm") else reply + "\n\n" + note
+    # The voice and layout follow the language the answer was actually written in.
+    urdu_share = len(URDU_CHARS.findall(reply)) / max(1, len(re.findall(r"[^\W\d_]", reply)))
+    lang = "ur" if urdu_share > 0.3 else "en"
     return ChatResponse(reply=reply, source=source, urgency=urgency, language=lang,
                         sources=[SourceRef(title=t.source, url=t.url) for t in topics])
 
@@ -468,7 +521,8 @@ async def _speak(text: str, language: str, request: Request):
     stream = neural_speech(text, detect_language(text, language))
     try:
         first = await asyncio.wait_for(anext(stream), timeout=15)
-    except Exception:  # no network, service changed, package missing: use the backup voice
+    except Exception as e:  # no network, service changed, package missing: use the backup voice
+        print(f"[companion] neural voice failed, using Gemini voice: {type(e).__name__}: {str(e)[:120]}")
         first = None
     if first is not None:
         async def body():

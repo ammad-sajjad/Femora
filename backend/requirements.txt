@@ -5,5 +5,5 @@ numpy
 onnxruntime
 pillow
 python-multipart
-edge-tts
+edge-tts>=7.4.2  # 7.2.x is refused by Microsoft (403) since Dec 2026
 firebase-admin

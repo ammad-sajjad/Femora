@@ -170,8 +170,51 @@ def test_model_backup_is_tried(monkeypatch):
         return {"candidates": [{"content": {"parts": [{"text": "from backup"}]}}]}
 
     monkeypatch.setattr(companion, "_post", fake_post)
+    monkeypatch.setattr(companion.time, "sleep", lambda s: None)
     j = chat("hello").json()
-    assert j["reply"] == "from backup" and calls == [companion.CHAT_MODEL, companion.CHAT_MODEL_FAST]
+    # a busy model gets one quick retry, then the next model answers
+    assert j["reply"] == "from backup" and calls == [companion.CHAT_MODEL, companion.CHAT_MODEL, companion.CHAT_MODEL_FAST]
+
+
+def test_when_both_main_models_are_busy_the_backup_models_answer(monkeypatch):
+    calls = []
+
+    def fake_post(model, body, timeout):
+        calls.append(model)
+        if model in (companion.CHAT_MODEL, companion.CHAT_MODEL_FAST):
+            raise companion.GeminiError("http 429")
+        return {"candidates": [{"content": {"parts": [{"text": "from 2.5"}]}}]}
+
+    monkeypatch.setattr(companion, "_post", fake_post)
+    monkeypatch.setattr(companion.time, "sleep", lambda s: None)
+    j = chat("hello").json()
+    assert j["reply"] == "from 2.5" and j["source"] == "gemini" and calls[-1] == companion.CHAT_MODELS_BACKUP[0]
+    assert calls.count(companion.CHAT_MODEL) == 1  # a used-up quota (429) is not retried
+
+
+def test_a_refused_request_is_not_retried(monkeypatch):
+    calls = []
+
+    def fake_post(model, body, timeout):
+        calls.append(model)
+        raise companion.GeminiError("http 400")
+
+    monkeypatch.setattr(companion, "_post", fake_post)
+    chat("hello")
+    assert calls.count(companion.CHAT_MODEL) == 1
+
+
+def test_busy_ai_still_answers_from_trusted_notes(monkeypatch):
+    monkeypatch.setattr(companion, "gemini_chat", boom)
+    j = chat("I get painful cramps during my period").json()
+    assert j["source"] == "fallback" and "NHS" in j["reply"] and "busy" in j["reply"]
+
+
+def test_reply_language_follows_the_answer(monkeypatch):
+    monkeypatch.setattr(companion, "gemini_chat", lambda req, lang, *_: "Iron-rich foods help.")
+    assert chat("What foods help with anemia?", language="ur").json()["language"] == "en"
+    monkeypatch.setattr(companion, "gemini_chat", lambda req, lang, *_: "آئرن والی غذائیں مدد کرتی ہیں۔")
+    assert chat("What foods help with anemia?").json()["language"] == "ur"
 
 
 @pytest.mark.parametrize("payload", [
@@ -294,3 +337,25 @@ def test_speak_falls_back_to_the_gemini_voice_when_the_neural_voice_fails(monkey
     monkeypatch.setattr(companion, "gemini_speak", lambda text: companion.pcm_to_wav(b"\x00\x00" * 100))
     r = client.get("/voice/speak", params={"text": "hello"})
     assert r.status_code == 200 and r.headers["content-type"] == "audio/wav"
+
+
+def test_spoken_answers_are_kept_short(monkeypatch):
+    long = " ".join(f"Sentence number {i} has a few words in it." for i in range(20))
+    monkeypatch.setattr(companion, "gemini_chat", lambda req, lang, *_: long)
+    r = client.post("/chat", json={"messages": [{"role": "user", "text": "Why acne before my period?"}], "brief": True}).json()
+    assert len(r["reply"].split()) <= companion.BRIEF_MAX_WORDS and r["reply"].endswith(".")
+    assert companion.shorten_for_speech("Short answer.") == "Short answer."
+
+
+def test_transcription_uses_backup_models(monkeypatch):
+    calls = []
+
+    def fake_post(model, body, timeout):
+        calls.append(model)
+        if model == companion.STT_MODEL:
+            raise companion.GeminiError("http 503")
+        return {"candidates": [{"content": {"parts": [{"text": "mujhe sar dard hai"}]}}]}
+
+    monkeypatch.setattr(companion, "_post", fake_post)
+    assert companion.gemini_transcribe(b"x" * 1000, "audio/mpeg", "auto") == "mujhe sar dard hai"
+    assert calls == [companion.STT_MODEL, companion.CHAT_MODELS_BACKUP[0]]
