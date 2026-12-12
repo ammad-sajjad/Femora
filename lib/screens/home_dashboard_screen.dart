@@ -802,25 +802,16 @@ class HomeDashboardScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 11.5,
-                      color: Colors.white.withOpacity(0.8),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
+                  // The label line carries the "Elevated" badge, so the result itself ("High · 68%") gets the full width.
                   Row(
                     children: [
                       Flexible(
                         child: Text(
-                          value,
-                          style: const TextStyle(
+                          label,
+                          style: TextStyle(
                             fontFamily: 'Inter',
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
+                            fontSize: 11.5,
+                            color: Colors.white.withOpacity(0.8),
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -860,6 +851,18 @@ class HomeDashboardScreen extends StatelessWidget {
                         ),
                       ],
                     ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    style: const TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
