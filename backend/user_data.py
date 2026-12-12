@@ -115,6 +115,25 @@ def _date(value):
         return None
 
 
+PCOS_YES_NO = ("irregular_cycle", "weight_gain", "hair_growth", "skin_darkening", "hair_loss", "pimples", "fast_food", "regular_exercise")
+
+
+def _pcos_sample(pcos: dict) -> dict:
+    """The PCOS result with the model's inputs and her doctor's verdict: one labelled training example.
+    Exact age, height and weight are left out (the age band and BMI are already in the sample)."""
+    out = {k: pcos.get(k) for k in ("percent", "level", "bmi", "factors", "doctorConfirmed")}
+    a = pcos.get("answers")
+    if isinstance(a, dict):
+        answers = {k: bool(a[k]) for k in PCOS_YES_NO if isinstance(a.get(k), bool)}
+        if isinstance(a.get("period_days"), (int, float)):
+            answers["period_days"] = a["period_days"]
+        waist, hip = a.get("waist_in"), a.get("hip_in")
+        if isinstance(waist, (int, float)) and isinstance(hip, (int, float)) and hip > 0:
+            answers["waist_hip_ratio"] = round(waist / hip, 2)
+        out["answers"] = answers
+    return out
+
+
 def anonymise(record: dict) -> dict:
     """What "Help improve Femora" shares: patterns, never identity. No name, notes, report text, exact dates or photos."""
     profile = record.get("profile") or {}
@@ -146,7 +165,7 @@ def anonymise(record: dict) -> dict:
         "daysLogged": len(logs),
         "symptomCounts": dict(symptoms),
         "moodCounts": dict(moods),
-        "pcos": None if not pcos else {k: pcos.get(k) for k in ("percent", "level", "bmi", "factors", "doctorConfirmed")},
+        "pcos": None if not pcos else _pcos_sample(pcos),
         "breastRisk": None if not breast else {k: breast.get(k) for k in ("probability", "relativeRisk", "level", "ageGroup")},
         "scan": None if not scan else {k: scan.get(k) for k in ("prediction", "confidence")},
         "restingHeartRates": heart[-30:],

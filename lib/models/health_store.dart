@@ -84,9 +84,30 @@ class PcosSummary {
   final double bmi;
   final List<String> factors;
 
-  const PcosSummary({required this.date, required this.percent, required this.level, required this.bmi, required this.factors});
+  /// Every answer of the questionnaire (as sent to the model), so a result can be explained later and, with her
+  /// permission, used anonymously to retrain the model. Null for results saved before answers were kept.
+  final Map<String, dynamic>? answers;
 
-  Map<String, dynamic> toJson() => {'date': date.toIso8601String(), 'percent': percent, 'level': level, 'bmi': bmi, 'factors': factors};
+  /// Her own answer to "Has a doctor confirmed PCOS?": yes | no | notChecked, or null if she has not said.
+  /// This is the label that turns an anonymous result into a training example.
+  final String? doctorConfirmed;
+
+  static const confirmations = ['yes', 'no', 'notChecked'];
+
+  const PcosSummary({required this.date, required this.percent, required this.level, required this.bmi, required this.factors, this.answers, this.doctorConfirmed});
+
+  PcosSummary withDoctorConfirmed(String? value) =>
+      PcosSummary(date: date, percent: percent, level: level, bmi: bmi, factors: factors, answers: answers, doctorConfirmed: value);
+
+  Map<String, dynamic> toJson() => {
+        'date': date.toIso8601String(),
+        'percent': percent,
+        'level': level,
+        'bmi': bmi,
+        'factors': factors,
+        if (answers != null) 'answers': answers,
+        if (doctorConfirmed != null) 'doctorConfirmed': doctorConfirmed,
+      };
 
   factory PcosSummary.fromJson(Map<String, dynamic> j) => PcosSummary(
         date: DateTime.parse(j['date'] as String),
@@ -94,6 +115,8 @@ class PcosSummary {
         level: j['level'] as String,
         bmi: (j['bmi'] as num).toDouble(),
         factors: (j['factors'] as List).cast<String>(),
+        answers: (j['answers'] as Map?)?.cast<String, dynamic>(),
+        doctorConfirmed: confirmations.contains(j['doctorConfirmed']) ? j['doctorConfirmed'] as String : null,
       );
 }
 
@@ -373,8 +396,28 @@ class HealthStore extends ChangeNotifier {
     await _save();
   }
 
-  void recordPcos(PcosResult r) {
-    pcos = PcosSummary(date: now(), percent: r.percent, level: r.riskLevel.name, bmi: r.bmi, factors: r.factors.map((f) => f.label).toList());
+  /// Saves a PCOS result with the answers behind it. A doctor's confirmation she gave earlier is kept:
+  /// retaking the questionnaire does not change whether a doctor confirmed PCOS.
+  void recordPcos(PcosResult r, [PcosAnswers? answers]) {
+    pcos = PcosSummary(
+      date: now(),
+      percent: r.percent,
+      level: r.riskLevel.name,
+      bmi: r.bmi,
+      factors: r.factors.map((f) => f.label).toList(),
+      answers: answers?.toJson(),
+      doctorConfirmed: pcos?.doctorConfirmed,
+    );
+    notifyListeners();
+    _save();
+  }
+
+  /// Her answer to "Has a doctor confirmed PCOS?" (yes | no | notChecked; null clears it).
+  void setPcosDoctorConfirmed(String? value) {
+    final current = pcos;
+    if (current == null || current.doctorConfirmed == value) return;
+    if (value != null && !PcosSummary.confirmations.contains(value)) return;
+    pcos = current.withDoctorConfirmed(value);
     notifyListeners();
     _save();
   }

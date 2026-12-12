@@ -96,8 +96,8 @@ class PcosResult {
 class PcosState extends ChangeNotifier {
   final ApiService _api;
 
-  /// Called after each successful prediction (the health store records it).
-  final void Function(PcosResult result)? onResult;
+  /// Called after each successful prediction with the answers that produced it (the health store records both).
+  final void Function(PcosResult result, PcosAnswers answers)? onResult;
 
   PcosState({ApiService? api, this.onResult}) : _api = api ?? ApiService();
 
@@ -120,7 +120,7 @@ class PcosState extends ChangeNotifier {
     try {
       _result = await _api.predictPcos(answers);
       _lastAnswers = answers;
-      onResult?.call(_result!);
+      onResult?.call(_result!, answers);
       return null;
     } on ApiException catch (e) {
       return e.message;

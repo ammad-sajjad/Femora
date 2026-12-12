@@ -381,7 +381,7 @@ c.push(table(['#', 'Issue', 'Risk', 'Plan'], [
   ['6', 'Profile data used to be lost when the phone was changed.', 'Medium', 'FIXED: encrypted cloud backup, restored on sign-in.'],
   ['7', '"Backup" and "Help improve Femora" are on by default (opt-out). Strict GDPR practice asks for opt-in consent for AI training.', 'Medium', 'Deliberate: she is told once after sign-in and can switch off there or in Settings. For an international launch, switch AI training to opt-in.'],
   ['8', 'Urdu translation is partial: some dashboard cards and clinical wording remain in English, pending review by a native speaker.', 'Low', 'Complete translation with a reviewer.'],
-  ['9', 'The research summary has no labels yet (we do not know which women a doctor actually diagnosed), so it cannot retrain the PCOS model on its own.', 'Low', 'Planned: an optional "Has a doctor confirmed PCOS?" question after a PCOS check.'],
+  ['9', 'The research summary had no labels (we did not know which women a doctor actually diagnosed), so it could not retrain the PCOS model.', 'Low', 'FIXED: the PCOS result now asks "Has a doctor confirmed PCOS? Yes / No / Not checked yet" (optional), and all her questionnaire answers are saved. With "Help improve Femora" on, the anonymous summary holds the answers plus this label: a complete training example.'],
   ['10', 'Height range 120 to 210 cm and weight 25 to 200 kg exclude a few real users at the extremes.', 'Very low', 'Widen the ranges slightly.'],
 ], [500, 4600, 1900, 2638]));
 
@@ -391,7 +391,7 @@ c.push(H2('2.9 Future improvements'));
   'Use her interests to arrange the home screen (for example, PCOS first for someone who chose PCOS).',
   'Add last period and cycle length to onboarding.',
   'Guardian consent for users under 18.',
-  'An optional "Has a doctor confirmed?" question to label the anonymous data for retraining.',
+  'Retrain the PCOS model on the anonymous, doctor-confirmed Pakistani cases once enough are collected (the question and saved answers are already in the app).',
   'Complete Urdu translation and move to Flutter\'s standard localisation files.',
 ].forEach((t) => c.push(B(t)));
 
@@ -401,7 +401,7 @@ c.push(...qa([
   ['Where is the profile saved?', 'Encrypted on her phone under her account ID, and, if backup is on, as an encrypted copy in MongoDB under a random account ID without her name.'],
   ['Menstrual and PCOS data is very sensitive. Why would a woman share it?', 'We agree it is highly sensitive, especially in Pakistan. So it is encrypted on the phone and again in the database, never stored with her name, never sold or shared, with no ads or tracking libraries. She is told clearly after sign-in, can switch backup and research sharing off, and can delete everything at any time.'],
   ['Why is backup on by default?', 'Because losing her cycle history harms her: doctors need months of data, especially for PCOS. We tell her once after sign-in, with switches she can turn off there, and in Settings at any time.'],
-  ['Does saving more data make your models smarter?', 'Only the cycle model learns automatically, from her own cycles on her phone. The PCOS and breast models are trained once; the anonymous summaries collect data for retraining later, once we also know which cases a doctor confirmed.'],
+  ['Does saving more data make your models smarter?', 'Only the cycle model learns automatically, from her own cycles on her phone. The PCOS and breast models are trained once; the anonymous summaries collect her PCOS answers together with her answer to "Has a doctor confirmed PCOS?", so each one is a labelled example for retraining on Pakistani women.'],
   ['Does the AI see her name?', 'No. If she allows personalisation, the companion receives a short summary of her results and logs without her name.'],
   ['Why is personalisation on by default?', 'So the companion is useful from the first question. We accept that opt-in consent is better practice and plan to switch it off by default with a clear explanation.'],
   ['What happens if she skips onboarding?', 'She can use the app straight away. Features that need a value, such as PCOS, ask for it when needed, and she can fill in her profile later.'],

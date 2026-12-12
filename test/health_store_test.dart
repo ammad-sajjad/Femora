@@ -174,7 +174,35 @@ void main() {
   test('results reach the store through the state classes', () {
     final s = _store();
     final pcos = PcosState(onResult: s.recordPcos);
-    pcos.onResult!(_pcos());
+    pcos.onResult!(_pcos(), _answers);
     expect(s.pcos?.level, 'high');
+    expect(s.pcos?.answers?['hair_growth'], isTrue);
+  });
+
+  test('PCOS answers and the doctor\'s confirmation are saved, survive a restart, and outlive a retake', () async {
+    final s = _store();
+    await s.load();
+    s.recordPcos(_pcos(), _answers);
+    s.setPcosDoctorConfirmed('yes');
+    s.setPcosDoctorConfirmed('maybe'); // not an allowed answer: ignored
+    expect(s.pcos?.doctorConfirmed, 'yes');
+    await Future<void>.delayed(Duration.zero);
+
+    final again = _store();
+    await again.load();
+    expect(again.pcos?.answers?['irregular_cycle'], isTrue);
+    expect(again.pcos?.answers?['period_days'], 9);
+    expect(again.pcos?.doctorConfirmed, 'yes');
+
+    again.recordPcos(_pcos(), _answers); // retaking the questionnaire keeps her answer
+    expect(again.pcos?.doctorConfirmed, 'yes');
+    again.setPcosDoctorConfirmed(null);
+    expect(again.pcos?.doctorConfirmed, isNull);
   });
 }
+
+const _answers = PcosAnswers(
+  age: 27, heightCm: 160, weightKg: 66, waistIn: 34, hipIn: 40,
+  irregularCycle: true, periodDays: 9, weightGain: true, hairGrowth: true, skinDarkening: false,
+  hairLoss: false, pimples: true, fastFood: true, regularExercise: false,
+);

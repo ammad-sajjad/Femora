@@ -138,3 +138,21 @@ def test_the_health_check_reports_the_database(db, monkeypatch):
     assert client.get("/health").json()["database"] == "connected"
     monkeypatch.delenv("MONGODB_URI")
     assert client.get("/health").json()["database"] == "not set up"
+
+
+def test_the_anonymous_pcos_sample_is_a_labelled_training_example():
+    sample = user_data.anonymise({
+        "profile": {"name": "Ayesha", "age": 27, "heightCm": 160, "weightKg": 66},
+        "pcos": {"percent": 68, "level": "high", "bmi": 25.8, "factors": ["Irregular cycle"], "doctorConfirmed": "yes",
+                 "answers": {"age": 27, "height_cm": 160, "weight_kg": 66, "waist_in": 34, "hip_in": 40,
+                             "irregular_cycle": True, "period_days": 9, "weight_gain": True, "hair_growth": True,
+                             "skin_darkening": False, "hair_loss": False, "pimples": True, "fast_food": True,
+                             "regular_exercise": False}},
+    })
+    pcos = sample["pcos"]
+    assert pcos["doctorConfirmed"] == "yes"
+    assert pcos["answers"]["hair_growth"] is True and pcos["answers"]["period_days"] == 9
+    assert pcos["answers"]["waist_hip_ratio"] == 0.85
+    # exact age, height and weight never leave the backup
+    assert not {"age", "height_cm", "weight_kg", "waist_in", "hip_in"} & set(pcos["answers"])
+    assert "Ayesha" not in str(sample) and sample["ageBand"] == "25-29"

@@ -42,7 +42,8 @@ class PCOSAssessmentScreen extends StatelessWidget {
     final pcos = context.watch<PcosState>();
     final result = pcos.result;
     final answers = pcos.lastAnswers;
-    final language = context.watch<HealthStore>().profile.language;
+    final store = context.watch<HealthStore>();
+    final language = store.profile.language;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -104,6 +105,19 @@ class PCOSAssessmentScreen extends StatelessWidget {
                     ? _buildStartCard(context, language)
                     : _buildResultCard(context, result, language),
               ),
+
+              // Has a doctor confirmed PCOS? (her saved result, also after the app restarts)
+              if (store.pcos != null) ...[
+                const SizedBox(height: 18),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                  child: PcosDoctorConfirmCard(
+                    value: store.pcos!.doctorConfirmed,
+                    language: language,
+                    onChanged: store.setPcosDoctorConfirmed,
+                  ),
+                ),
+              ],
 
               // Card 2: What If (only when result is available)
               if (result != null && answers != null) ...[
@@ -770,6 +784,74 @@ class PCOSAssessmentScreen extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+
+/// "Has a doctor confirmed PCOS?" Optional. Her answer stays on her result; with "Help improve Femora" on it is
+/// shared anonymously as the label that lets the PCOS model be retrained on real, confirmed cases.
+class PcosDoctorConfirmCard extends StatelessWidget {
+  final String? value; // yes | no | notChecked
+  final String language;
+  final ValueChanged<String?> onChanged;
+
+  const PcosDoctorConfirmCard({super.key, required this.value, required this.language, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final options = [
+      ('yes', t(language, 'Yes', 'ہاں')),
+      ('no', t(language, 'No', 'نہیں')),
+      ('notChecked', t(language, 'Not checked yet', 'ابھی چیک نہیں کروایا')),
+    ];
+    return Container(
+      key: const Key('pcos_doctor_confirm'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFFCE7F3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.medical_services_outlined, color: Color(0xFFBE185D), size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  t(language, 'Has a doctor confirmed PCOS?', 'کیا کسی ڈاکٹر نے PCOS کی تصدیق کی ہے؟'),
+                  style: const TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textDark),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            t(language, 'Optional. Your answer helps Femora check and improve its PCOS screening. You can change it any time.',
+                'اختیاری۔ آپ کا جواب Femora کو اپنی PCOS جانچ کو پرکھنے اور بہتر بنانے میں مدد دیتا ہے۔ آپ اسے کبھی بھی بدل سکتی ہیں۔'),
+            style: const TextStyle(fontFamily: 'Inter', fontSize: 12.5, color: Color(0xFF64748B), height: 1.4),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (key, label) in options)
+                ChoiceChip(
+                  key: Key('pcos_doctor_$key'),
+                  label: Text(label),
+                  selected: value == key,
+                  // Tapping the chosen answer again clears it.
+                  onSelected: (_) => onChanged(value == key ? null : key),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
