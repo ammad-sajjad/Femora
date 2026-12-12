@@ -192,7 +192,7 @@ def pcos_guidance(a: PcosAnswers, bmi: float, level: str) -> list[Guidance]:
 def health():
     models = ["pcos", "breast_scan", "breast_risk"] + (["lesion_outline"] if outliner is not None else [])
     return {"status": "ok", "models": models, "companion": companion.api_key() is not None, "whatsapp": whatsapp.enabled(),
-            "places": "google" if places.google_key() else "openstreetmap"}
+            "places": "google" if places.google_key() else "openstreetmap", "database": user_data.status()}
 
 
 def pcos_values(a: PcosAnswers) -> dict[str, float]:

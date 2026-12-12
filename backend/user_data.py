@@ -246,5 +246,24 @@ def erase(uid: str) -> None:
     _audit(db, uid, "account_deleted")
 
 
+_status_cache = {"at": 0.0, "value": ""}
+
+
+def status() -> str:
+    """For the health check: "connected", "unreachable" or "not set up". Pinged at most once a minute."""
+    if not configured():
+        return "not set up"
+    now = time.time()
+    if now - _status_cache["at"] < 60:
+        return _status_cache["value"]
+    try:
+        _db().client.admin.command("ping")
+        value = "connected"
+    except Exception:
+        value = "unreachable"
+    _status_cache.update(at=now, value=value)
+    return value
+
+
 def configured() -> bool:
     return bool(os.environ.get("MONGODB_URI", "").strip())

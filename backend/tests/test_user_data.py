@@ -131,3 +131,10 @@ def test_without_a_database_the_app_is_told_calmly(monkeypatch):
 def test_a_huge_record_is_refused(db, monkeypatch):
     monkeypatch.setattr(user_data, "MAX_RECORD_BYTES", 100)
     assert client.put("/me/record", json={"record": RECORD}, headers=as_user("u1")).status_code == 413
+
+
+def test_the_health_check_reports_the_database(db, monkeypatch):
+    monkeypatch.setattr(user_data, "_status_cache", {"at": 0.0, "value": ""})
+    assert client.get("/health").json()["database"] == "connected"
+    monkeypatch.delenv("MONGODB_URI")
+    assert client.get("/health").json()["database"] == "not set up"
