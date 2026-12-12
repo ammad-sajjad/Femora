@@ -26,6 +26,6 @@ mammoth.convertToHtml({ path: process.argv[2] }).then(r => {
   const coverOut = `<div class="cover"><div class="t">${cv[0].replace('<div>','')}</div><div class="s">${cv[1].replace('<div>','')}</div><div class="m">${cv[2].replace('<div>','')}</div><br><br><div class="m">${cv[3].replace('<div>','')}</div><div class="m"><i>${cv[4].replace('<div>','')}</i></div></div>`;
   // mark single-cell tables as boxes
   const fixed = rest.replace(/<table>(\s*<tr>\s*<td>(?:(?!<\/td>).)*<\/td>\s*<\/tr>\s*)<\/table>/gs, '<table class="box">$1</table>');
-  fs.writeFileSync(process.argv[3], `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Femora Module Details: Part A</title><style>${css}</style></head><body>${coverOut}${fixed}</body></html>`);
+  fs.writeFileSync(process.argv[3], `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Femora Module Details</title><style>${css}</style></head><body>${coverOut}${fixed}</body></html>`);
   console.log('html ok', r.messages.length, 'messages');
 });
