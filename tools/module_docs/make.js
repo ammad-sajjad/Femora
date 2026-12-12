@@ -93,7 +93,7 @@ c.push(new Paragraph({ spacing: { before: 2400, after: 200 }, alignment: Alignme
 c.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 },
   children: [new TextRun({ text: 'Module Details, Part A: Getting In', size: 36, bold: true })] }));
 c.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 600 },
-  children: [new TextRun({ text: 'Module 1: Sign-in    |    Module 2: Onboarding and Profile', size: 24, color: '555555' })] }));
+  children: [new TextRun({ text: 'Module 1: Sign-in  |  Module 2: Onboarding and Profile  |  Database and Security', size: 24, color: '555555' })] }));
 c.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 80 },
   children: [new TextRun({ text: 'FYP presentation preparation notes', size: 22, color: '555555' })] }));
 c.push(new Paragraph({ alignment: AlignmentType.CENTER,
@@ -415,6 +415,9 @@ c.push(...qa([
 ]));
 c.push(PB());
 
+// ===== database and security =====
+require('./section_db.js')(c, { P, H1, H2, H3, B, N, PB, table, gap, box, qa });
+
 // ===== cheat sheet =====
 c.push(H1('Quick revision sheet'));
 c.push(table(['Fact', 'Value'], [
@@ -430,6 +433,8 @@ c.push(table(['Fact', 'Value'], [
   ['Default privacy choices', 'Backup ON and Help improve Femora ON, told once after sign-in, switchable there and in Settings'],
   ['Profile fields', 'Name, age (12 to 100), height (120 to 210 cm), weight (25 to 200 kg), interests, language, personalisation'],
   ['Monthly cost now', '$0 (Railway trial until about 9 January 2027)'],
+  ['Database', 'MongoDB Atlas (Mumbai): users, health_records (encrypted), research_samples (anonymous), audit_log'],
+  ['Security layers', 'Phone encryption + app lock, Firebase login, token check on every request, TLS, server-side AES-256-GCM, database password'],
   ['Biggest open items', 'Opt-in AI training for international launch, doctor-confirmed labels, end-to-end encryption mode, guardian consent for under-18s'],
 ], [3000, 6638]));
 
