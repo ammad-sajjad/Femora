@@ -35,7 +35,8 @@ abstract class AuthService {
 
   Future<AppUser> signInWithEmail({required String email, required String password});
 
-  Future<AppUser> registerWithEmail({required String email, required String password, required String name});
+  /// After a new account's email code is confirmed (she is then signed in): saves her name and password.
+  Future<void> finishRegistration({required String name, required String password});
 
   Future<void> sendPasswordReset(String email);
 
@@ -45,7 +46,8 @@ abstract class AuthService {
   Future<AppUser> continueAsGuest();
 
   /// Emails her a 6-digit sign-in code. Replaces SMS codes, which Firebase only sends on its paid plan.
-  Future<void> sendEmailCode(String email);
+  /// With [register], an address that already has a confirmed account is refused ("please sign in instead").
+  Future<void> sendEmailCode(String email, {bool register = false});
 
   Future<AppUser> confirmEmailCode({required String email, required String code});
 
@@ -53,6 +55,13 @@ abstract class AuthService {
   Future<String?> emailCodeProblem(String email);
 
   Future<void> signOut();
+
+  /// The signed-in user's ID token for the Femora server (Firebase refreshes it before it expires), or null.
+  Future<String?> idToken();
+
+  /// Deletes her account for good (the server removes it from Firebase), then signs her out. The app erases her
+  /// data on this phone separately. Throws [AuthException] if it could not be deleted.
+  Future<void> deleteAccount();
 
   /// False once the account has been deactivated or deleted (e.g. from the admin panel). A failed network
   /// check counts as still active, so a bad connection never signs her out.
@@ -182,12 +191,10 @@ class FirebaseAuthService implements AuthService {
         } catch (_) {} // offline: judge by what we have
         final fresh = _auth.currentUser ?? u;
         if (_unverified(fresh)) {
-          try {
-            await fresh.sendEmailVerification();
-          } catch (_) {} // too many requests: the earlier link still works
+          // No link is sent: Firebase would mail any address, real or not. The email code checks the mailbox first.
           await _auth.signOut();
-          throw VerifyEmailNotice('Please confirm your email first. We have sent a link to ${email.trim()}: '
-              'open it, then sign in again. Check your spam folder if you do not see it.');
+          throw VerifyEmailNotice('This email address was never confirmed. Tap "Continue with email code" below '
+              'to confirm it with a code and sign in.');
         }
         return _wrap(fresh)!;
       }
@@ -201,31 +208,29 @@ class FirebaseAuthService implements AuthService {
     }
   }
 
+  /// A new account is made through the email code, never with createUserWithEmailAndPassword: that sends Firebase's
+  /// confirmation link to any address typed, real or not. The code proves the mailbox first; only then is the
+  /// password added to the account.
   @override
-  Future<AppUser> registerWithEmail({required String email, required String password, required String name}) async {
+  Future<void> finishRegistration({required String name, required String password}) async {
+    final u = _auth.currentUser;
+    final email = u?.email;
+    if (u == null || email == null) throw AuthException('Could not finish making your account. Please try again.');
     try {
-      await _auth.createUserWithEmailAndPassword(email: email.trim(), password: password);
+      try {
+        await u.linkWithCredential(fb.EmailAuthProvider.credential(email: email, password: password));
+      } on fb.FirebaseAuthException catch (e) {
+        if (e.code != 'provider-already-linked') rethrow;
+        await u.updatePassword(password); // the account already had a (replaced) password: set hers
+      }
+      if (name.trim().isNotEmpty) await u.updateDisplayName(name.trim());
     } on fb.FirebaseAuthException catch (e) {
-      throw AuthException(_message(e));
+      throw AuthException('Your account is ready, but your password could not be saved (${_message(e)}). '
+          'You can sign in with an email code and set a password with "Forgot password?".');
     } catch (_) {
-      throw AuthException('Could not reach the sign-in service. Please check your connection.');
+      throw AuthException('Your account is ready, but your password could not be saved. '
+          'You can sign in with an email code and set a password with "Forgot password?".');
     }
-    final trimmed = name.trim();
-    final created = _auth.currentUser;
-    try {
-      if (trimmed.isNotEmpty) await created?.updateDisplayName(trimmed);
-      await created?.sendEmailVerification();
-    } on fb.FirebaseAuthException catch (e) {
-      throw AuthException(_message(e));
-    } catch (_) {
-      throw AuthException('Your account was made, but the confirmation email could not be sent. '
-          'Sign in to have it sent again.');
-    } finally {
-      // Stay signed out until the link is opened, so an address nobody owns never gets in.
-      await _auth.signOut();
-    }
-    throw VerifyEmailNotice('Account created. We have sent a confirmation link to ${email.trim()}. '
-        'Open it, then sign in. Check your spam folder if you do not see it.');
   }
 
   @override
@@ -270,8 +275,8 @@ class FirebaseAuthService implements AuthService {
   Future<AppUser> continueAsGuest() => _guard(() => _auth.signInAnonymously());
 
   @override
-  Future<void> sendEmailCode(String email) async {
-    await _postToServer('/auth/email/start', {'email': email.trim()});
+  Future<void> sendEmailCode(String email, {bool register = false}) async {
+    await _postToServer('/auth/email/start', {'email': email.trim(), if (register) 'purpose': 'register'});
   }
 
   @override
@@ -317,6 +322,7 @@ class FirebaseAuthService implements AuthService {
       final detail = data['detail'];
       if (detail is String && detail.isNotEmpty) throw AuthException(detail);
       throw AuthException(switch (r.statusCode) {
+        409 => 'An account with this email already exists. Please sign in instead.',
         422 => 'That email address does not look right.',
         429 => 'Too many tries. Please wait a minute and try again.',
         >= 500 => 'The Femora server is not responding right now. Please try again in a few minutes, '
@@ -325,6 +331,36 @@ class FirebaseAuthService implements AuthService {
       });
     }
     return data;
+  }
+
+  @override
+  Future<String?> idToken() async => _auth.currentUser?.getIdToken();
+
+  @override
+  Future<void> deleteAccount() async {
+    final String? token;
+    try {
+      token = await _auth.currentUser?.getIdToken(true);
+    } catch (_) {
+      throw AuthException('No connection. Please check your internet and try again.');
+    }
+    if (token == null) throw AuthException('Please sign in again, then delete your account.');
+    final http.Response r;
+    try {
+      r = await http
+          .post(Uri.parse('${ApiService.baseUrl}/auth/account/delete'), headers: {'Authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 30));
+    } catch (_) {
+      throw AuthException('No connection. Please check your internet and try again.');
+    }
+    if (r.statusCode != 200) {
+      String? detail;
+      try {
+        detail = (jsonDecode(r.body) as Map<String, dynamic>)['detail'] as String?;
+      } catch (_) {}
+      throw AuthException(detail ?? 'Your account could not be deleted right now. Please try again in a minute.');
+    }
+    await signOut();
   }
 
   @override
@@ -381,10 +417,12 @@ class GuestAuthService implements AuthService {
   }
 
   @override
-  Future<AppUser> registerWithEmail({required String email, required String password, required String name}) async {
-    _user = AppUser(id: 'user_${email.hashCode.abs()}', email: email, name: name.trim().isEmpty ? email.split('@').first : name.trim());
-    _controller.add(_user);
-    return _user!;
+  Future<void> finishRegistration({required String name, required String password}) async {
+    final u = _user;
+    if (u != null && name.trim().isNotEmpty) {
+      _user = AppUser(id: u.id, email: u.email, name: name.trim());
+      _controller.add(_user);
+    }
   }
 
   @override
@@ -405,7 +443,7 @@ class GuestAuthService implements AuthService {
   }
 
   @override
-  Future<void> sendEmailCode(String email) async {}
+  Future<void> sendEmailCode(String email, {bool register = false}) async {}
 
   @override
   Future<AppUser> confirmEmailCode({required String email, required String code}) async {
@@ -419,6 +457,12 @@ class GuestAuthService implements AuthService {
 
   @override
   Future<bool> stillActive() async => true;
+
+  @override
+  Future<String?> idToken() async => null;
+
+  @override
+  Future<void> deleteAccount() => signOut();
 
   @override
   Future<void> signOut() async {

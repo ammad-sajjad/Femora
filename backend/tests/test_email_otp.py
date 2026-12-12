@@ -11,6 +11,7 @@ import email_otp  # noqa: E402
 client = TestClient(backend.app)
 REAL_SEND = email_otp._send_email
 REAL_DELIVERY = email_otp._delivery_result
+REAL_TOKEN = email_otp._custom_token
 
 
 @pytest.fixture(autouse=True)
@@ -22,6 +23,7 @@ def fake_services(monkeypatch):
     monkeypatch.setattr(email_otp, "_delivery_result", lambda to, mid: None)
     monkeypatch.setattr(email_otp, "_events", lambda to, mid: set())
     monkeypatch.setattr(email_otp, "_account_disabled", lambda email: False)
+    monkeypatch.setattr(email_otp, "_has_confirmed_account", lambda email: False)
     for store in (email_otp._pending, email_otp._client_starts, email_otp._email_codes, email_otp._bounced,
                   email_otp._delivered):
         store.clear()
@@ -133,11 +135,17 @@ def test_brevo_outage_is_retried_then_explained(monkeypatch):
     assert e.value.status_code == 503 and "not responding" in e.value.detail and len(calls) == 3
 
 
-def test_a_deactivated_account_gets_no_code(fake_services, monkeypatch):
+def test_a_deactivated_account_gets_no_code_and_the_screen_does_not_reveal_it(fake_services, monkeypatch):
+    """The answer looks like any other send, so the form cannot tell a stranger which addresses have accounts; only the
+    mailbox itself is told the account is deactivated, and no code exists to sign in with."""
+    notices = []
     monkeypatch.setattr(email_otp, "_account_disabled", lambda email: True)
+    monkeypatch.setattr(email_otp, "_send_deactivated_notice", notices.append)
     r = client.post("/auth/email/start", json={"email": "ayesha.khan@gmail.com"})
-    assert r.status_code == 403 and "deactivated" in r.json()["detail"]
-    assert not fake_services
+    assert r.status_code == 200 and r.json()["sent"] is True
+    assert notices == ["ayesha.khan@gmail.com"] and not fake_services
+    r = client.post("/auth/email/verify", json={"email": "ayesha.khan@gmail.com", "code": "123456"})
+    assert r.status_code == 410 and "deactivated" not in r.json()["detail"]
 
 
 def test_one_address_cannot_be_flooded(fake_services, monkeypatch):
@@ -238,3 +246,42 @@ def test_status_falls_back_to_brevos_report_when_the_webhook_is_late(fake_servic
     monkeypatch.setattr(email_otp, "_events", lambda to, mid: {"requests", "hardBounces"})
     st = client.post("/auth/email/status", json={"email": "late.hook123@gmail.com"}).json()
     assert st["state"] == "bounced"
+
+
+def test_registering_with_an_address_that_already_has_an_account_is_told_to_sign_in(fake_services, monkeypatch):
+    monkeypatch.setattr(email_otp, "_has_confirmed_account", lambda email: email == "ayesha.khan@gmail.com")
+    r = client.post("/auth/email/start", json={"email": "ayesha.khan@gmail.com", "purpose": "register"})
+    assert r.status_code == 409 and "already exists" in r.json()["detail"]
+    assert not fake_services  # no email sent
+    # signing in with a code still works for that address, and a new address can register
+    assert client.post("/auth/email/start", json={"email": "ayesha.khan@gmail.com"}).status_code == 200
+    assert client.post("/auth/email/start", json={"email": "sana.malik@gmail.com", "purpose": "register"}).status_code == 200
+
+
+def test_an_unknown_purpose_is_refused():
+    assert client.post("/auth/email/start", json={"email": "sana.malik@gmail.com", "purpose": "admin"}).status_code == 422
+
+
+def test_a_code_replaces_the_password_of_an_account_made_without_proving_the_address(monkeypatch):
+    """Someone registered her address with their own password and never confirmed it. When she proves the address
+    with a code, that password must stop working."""
+    import types
+    updates = []
+
+    class NotFound(Exception):
+        pass
+
+    fake_auth = types.SimpleNamespace(
+        UserNotFoundError=NotFound,
+        get_user_by_email=lambda email, app=None: types.SimpleNamespace(uid="u1", disabled=False, email_verified=False),
+        update_user=lambda uid, app=None, **kw: updates.append((uid, kw)),
+        revoke_refresh_tokens=lambda uid, app=None: updates.append((uid, "revoked")),
+        create_custom_token=lambda uid, app=None: b"tok",
+    )
+    monkeypatch.setitem(sys.modules, "firebase_admin", types.SimpleNamespace(auth=fake_auth))
+    monkeypatch.setitem(sys.modules, "firebase_admin.auth", fake_auth)
+    monkeypatch.setattr(email_otp, "_firebase", lambda: None)
+    assert REAL_TOKEN("ayesha.khan@gmail.com") == "tok"
+    (uid, kw), revoked = updates
+    assert uid == "u1" and kw["email_verified"] is True and len(kw["password"]) >= 32
+    assert revoked == ("u1", "revoked")  # and whoever registered it is signed out

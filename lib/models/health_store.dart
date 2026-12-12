@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/local_crypto.dart';
 
 import 'breast.dart';
 import 'cycle_engine.dart';
@@ -22,6 +23,9 @@ class HealthProfile {
   bool personalize; // share a name-free summary with the AI companion
   bool onboarded;
   bool reportReaderConsent; // agreed that a report photo may be sent to the AI reader
+  bool cloudBackup; // keep an encrypted copy in Femora's database (on by default; she is told and can turn it off)
+  bool improveAi; // share an anonymous summary to help improve Femora's predictions (on by default, same notice)
+  bool privacyNoticeSeen; // the one-time notice about the two choices above has been shown
 
   HealthProfile({
     this.name = '',
@@ -33,6 +37,9 @@ class HealthProfile {
     this.personalize = true,
     this.onboarded = false,
     this.reportReaderConsent = false,
+    this.cloudBackup = true,
+    this.improveAi = true,
+    this.privacyNoticeSeen = false,
   }) : concerns = concerns ?? <String>{};
 
   double? get bmi => (heightCm != null && weightKg != null && heightCm! > 0) ? weightKg! / ((heightCm! / 100) * (heightCm! / 100)) : null;
@@ -49,6 +56,9 @@ class HealthProfile {
         'personalize': personalize,
         'onboarded': onboarded,
         'reportReaderConsent': reportReaderConsent,
+        'cloudBackup': cloudBackup,
+        'improveAi': improveAi,
+        'privacyNoticeSeen': privacyNoticeSeen,
       };
 
   factory HealthProfile.fromJson(Map<String, dynamic> j) => HealthProfile(
@@ -61,6 +71,9 @@ class HealthProfile {
         personalize: (j['personalize'] as bool?) ?? true,
         onboarded: (j['onboarded'] as bool?) ?? false,
         reportReaderConsent: (j['reportReaderConsent'] as bool?) ?? false,
+        cloudBackup: (j['cloudBackup'] as bool?) ?? true,
+        improveAi: (j['improveAi'] as bool?) ?? true,
+        privacyNoticeSeen: (j['privacyNoticeSeen'] as bool?) ?? false,
       );
 }
 
@@ -263,19 +276,11 @@ class HealthStore extends ChangeNotifier {
         await prefs.remove(_legacyKey);
         await prefs.remove(_legacyHeatKey);
       }
-      final raw = prefs.getString(_key);
+      final raw = await _open(prefs, _key);
       if (raw != null) {
-        final j = jsonDecode(raw) as Map<String, dynamic>;
-        profile = HealthProfile.fromJson(j['profile'] as Map<String, dynamic>);
-        pcos = j['pcos'] == null ? null : PcosSummary.fromJson(j['pcos'] as Map<String, dynamic>);
-        breastRisk = j['breastRisk'] == null ? null : BreastRiskSummary.fromJson(j['breastRisk'] as Map<String, dynamic>);
-        scan = j['scan'] == null ? null : ScanSummary.fromJson(j['scan'] as Map<String, dynamic>);
-        logs = ((j['logs'] as List?) ?? const []).map((e) => SymptomLog.fromJson(e as Map<String, dynamic>)).toList();
-        periods = ((j['periods'] as List?) ?? const []).map((e) => PeriodEntry.fromJson(e as Map<String, dynamic>)).toList();
-        reports = ((j['reports'] as List?) ?? const []).map((e) => ExplainedReport.fromJson(e as Map<String, dynamic>)).toList();
-        heartReadings = ((j['heart'] as List?) ?? const []).map((e) => HeartReading.fromJson(e as Map<String, dynamic>)).toList();
+        _apply(jsonDecode(raw) as Map<String, dynamic>);
       }
-      final heat = prefs.getString(_heatKey);
+      final heat = await _open(prefs, _heatKey);
       scanHeatmap = heat == null ? null : base64Decode(heat);
     } catch (_) {
       // A damaged file must never block the app: start clean
@@ -285,28 +290,81 @@ class HealthStore extends ChangeNotifier {
     onCycleChanged?.call();
   }
 
+  void _apply(Map<String, dynamic> j) {
+    profile = HealthProfile.fromJson(j['profile'] as Map<String, dynamic>);
+    pcos = j['pcos'] == null ? null : PcosSummary.fromJson(j['pcos'] as Map<String, dynamic>);
+    breastRisk = j['breastRisk'] == null ? null : BreastRiskSummary.fromJson(j['breastRisk'] as Map<String, dynamic>);
+    scan = j['scan'] == null ? null : ScanSummary.fromJson(j['scan'] as Map<String, dynamic>);
+    logs = ((j['logs'] as List?) ?? const []).map((e) => SymptomLog.fromJson(e as Map<String, dynamic>)).toList();
+    periods = ((j['periods'] as List?) ?? const []).map((e) => PeriodEntry.fromJson(e as Map<String, dynamic>)).toList();
+    reports = ((j['reports'] as List?) ?? const []).map((e) => ExplainedReport.fromJson(e as Map<String, dynamic>)).toList();
+    heartReadings = ((j['heart'] as List?) ?? const []).map((e) => HeartReading.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  /// Everything this account has on the phone, as one JSON record (what is saved, and what the cloud backup holds).
+  /// The scan heatmap image is not part of it: images never leave the phone.
+  Map<String, dynamic> snapshot() => {
+        'profile': profile.toJson(),
+        'pcos': pcos?.toJson(),
+        'breastRisk': breastRisk?.toJson(),
+        'scan': scan?.toJson(),
+        'logs': logs.map((l) => l.toJson()).toList(),
+        'periods': periods.map((e) => e.toJson()).toList(),
+        'reports': reports.map((e) => e.toJson()).toList(),
+        'heart': heartReadings.map((e) => e.toJson()).toList(),
+      };
+
+  /// Nothing has been entered for this account on this phone yet (so a cloud backup may be restored into it).
+  bool get isBlank =>
+      !profile.onboarded && periods.isEmpty && logs.isEmpty && pcos == null && breastRisk == null && scan == null &&
+      reports.isEmpty && heartReadings.isEmpty;
+
+  /// Brings back a cloud backup on a new phone. A record that cannot be read leaves the phone as it was.
+  Future<bool> restore(Map<String, dynamic> record) async {
+    final before = snapshot();
+    try {
+      _apply(record);
+    } catch (_) {
+      _apply(before);
+      return false;
+    }
+    notifyListeners();
+    await _save();
+    onCycleChanged?.call();
+    return true;
+  }
+
+  /// Called after every save, so the cloud backup can follow (see CloudSync).
+  void Function()? onSaved;
+
+  /// A saved value, decrypted. One that cannot be decrypted (the phone's key was reset) is set aside under
+  /// `<key>_unreadable` instead of being overwritten, and the app starts clean.
+  Future<String?> _open(SharedPreferences prefs, String key) async {
+    final stored = prefs.getString(key);
+    try {
+      return await LocalCrypto.open(stored);
+    } on UnreadableData {
+      await prefs.setString('${key}_unreadable', stored!);
+      await prefs.remove(key);
+      return null;
+    }
+  }
+
+  // Health records are encrypted on the phone (AES-256-GCM, key in the Android Keystore): see LocalCrypto.
   Future<void> _save() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(
         _key,
-        jsonEncode({
-          'profile': profile.toJson(),
-          'pcos': pcos?.toJson(),
-          'breastRisk': breastRisk?.toJson(),
-          'scan': scan?.toJson(),
-          'logs': logs.map((l) => l.toJson()).toList(),
-          'periods': periods.map((e) => e.toJson()).toList(),
-          'reports': reports.map((e) => e.toJson()).toList(),
-          'heart': heartReadings.map((e) => e.toJson()).toList(),
-        }),
+        await LocalCrypto.seal(jsonEncode(snapshot())),
       );
       if (scanHeatmap == null) {
         await prefs.remove(_heatKey);
       } else {
-        await prefs.setString(_heatKey, base64Encode(scanHeatmap!));
+        await prefs.setString(_heatKey, await LocalCrypto.seal(base64Encode(scanHeatmap!)));
       }
     } catch (_) {}
+    onSaved?.call();
   }
 
   Future<void> saveProfile(HealthProfile p) async {

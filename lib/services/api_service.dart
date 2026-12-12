@@ -40,6 +40,8 @@ class ApiException implements Exception {
 }
 
 class ApiService {
+  static const signInAgain = 'Your sign-in has expired. Please sign out and sign in again.';
+
   /// Override with `flutter run --dart-define=API_BASE_URL=http://192.168.1.5:8000`
   /// when running on a physical phone (use your computer's Wi-Fi IP address).
   static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
@@ -77,8 +79,27 @@ class ApiService {
     return true;
   }
 
+  /// The signed-in user's Firebase ID token (refreshed by Firebase before it expires). The server serves only
+  /// requests that carry one, so its address alone is useless to anyone outside the app. Null: no token is sent.
+  static Future<String?> Function()? tokenProvider;
+
+  /// The last token fetched, for images the framework loads itself (doctor photos), which need headers up front.
+  static String? _lastToken;
+  static Map<String, String>? get imageHeaders => _lastToken == null ? null : {'Authorization': 'Bearer $_lastToken'};
+
+  static Future<Map<String, String>> authHeaders([Map<String, String> extra = const {}]) async {
+    String? token;
+    try {
+      token = await tokenProvider?.call();
+    } catch (_) {} // no connection to refresh it: the server will say so
+    _lastToken = token ?? _lastToken;
+    return {...extra, if (token != null) 'Authorization': 'Bearer $token'};
+  }
+
   static String get baseUrl {
-    if (_serverOverride != null) return _serverOverride!;
+    // The in-app server setting is a development tool: a release build ignores it, so nobody can point
+    // someone's app at a server of their own and receive her questions and scans.
+    if (_serverOverride != null && !kReleaseMode) return _serverOverride!;
     if (_envBaseUrl.isNotEmpty) return _envBaseUrl;
     // Release builds talk to the hosted server on Railway; debug runs use a local one
     if (kReleaseMode) return _hostedBaseUrl;
@@ -108,7 +129,9 @@ class ApiService {
   Future<ExplainedReport> explainReport(List<Uint8List> photos, {required String language, DateTime? date}) async {
     final json = await _send(
       () async {
-        final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/report/explain'))..fields['language'] = language;
+        final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/report/explain'))
+          ..fields['language'] = language
+          ..headers.addAll(await authHeaders());
         for (var i = 0; i < photos.length; i++) {
           request.files.add(http.MultipartFile.fromBytes('images', photos[i], filename: 'page${i + 1}.jpg', contentType: MediaType('image', 'jpeg')));
         }
@@ -122,13 +145,13 @@ class ApiService {
   /// Hospitals, gynaecologists, clinics, labs or imaging centres near a point (the server caches the search).
   Future<CarePlaces> nearbyCare(CareKind kind, double lat, double lon) async {
     final uri = Uri.parse('$baseUrl/places/nearby').replace(queryParameters: {'kind': kind.name, 'lat': '$lat', 'lon': '$lon'});
-    final json = await _send(() => _client.get(uri), timeout: const Duration(seconds: 75)); // the free map server can be slow
+    final json = await _send(() async => _client.get(uri, headers: await authHeaders()), timeout: const Duration(seconds: 75)); // the free map server can be slow
     return _parse(() => CarePlaces.fromJson(json));
   }
 
   Future<DoctorsResult> nearbyDoctors(DoctorSpecialty specialty, double lat, double lon) async {
     final uri = Uri.parse('$baseUrl/doctors/nearby').replace(queryParameters: {'specialty': specialty.name, 'lat': '$lat', 'lon': '$lon'});
-    final json = await _send(() => _client.get(uri), timeout: const Duration(seconds: 75));
+    final json = await _send(() async => _client.get(uri, headers: await authHeaders()), timeout: const Duration(seconds: 75));
     return _parse(() => DoctorsResult.fromJson(json));
   }
 
@@ -144,6 +167,7 @@ class ApiService {
     final json = await _send(
       () async {
         final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/predict/breast/scan'))
+          ..headers.addAll(await authHeaders())
           ..files.add(http.MultipartFile.fromBytes('image', image, filename: filename));
         return http.Response.fromStream(await _client.send(request));
       },
@@ -166,6 +190,7 @@ class ApiService {
     final json = await _send(
       () async {
         final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/voice/transcribe'))
+          ..headers.addAll(await authHeaders())
           ..fields['language'] = language
           ..files.add(http.MultipartFile.fromBytes('audio', wav, filename: 'recording.wav', contentType: MediaType('audio', 'wav')));
         return http.Response.fromStream(await _client.send(request));
@@ -179,14 +204,16 @@ class ApiService {
   Future<Uint8List> speak(String text, {String language = 'auto'}) async {
     final http.Response response;
     try {
+      final headers = await authHeaders({'Content-Type': 'application/json'});
       response = await _client
-          .post(Uri.parse('$baseUrl/voice/speak'), headers: {'Content-Type': 'application/json'}, body: jsonEncode({'text': text, 'language': language}))
+          .post(Uri.parse('$baseUrl/voice/speak'), headers: headers, body: jsonEncode({'text': text, 'language': language}))
           .timeout(const Duration(seconds: 40));
     } on TimeoutException {
       throw ApiException('The voice took too long. Please read the text instead.');
     } catch (_) {
       throw ApiException('Could not reach the Femora server. Check your connection and try again.');
     }
+    if (response.statusCode == 401) throw ApiException(signInAgain);
     if (response.statusCode != 200) {
       throw ApiException(_detail(response) ?? 'Voice is not available right now.');
     }
@@ -202,9 +229,9 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body, {Duration timeout = const Duration(seconds: 15)}) => _send(
-        () => _client.post(
+        () async => _client.post(
           Uri.parse('$baseUrl$path'),
-          headers: {'Content-Type': 'application/json'},
+          headers: await authHeaders({'Content-Type': 'application/json'}),
           body: jsonEncode(body),
         ),
         timeout: timeout,
@@ -220,6 +247,7 @@ class ApiService {
       throw ApiException('Could not reach the Femora server. Check your connection and try again.');
     }
 
+    if (response.statusCode == 401) throw ApiException(signInAgain);
     if (const {413, 422, 429, 502, 503}.contains(response.statusCode)) {
       // The server explains rejected uploads (e.g. "not an ultrasound") in `detail`;
       // form validation errors come back as a list instead.

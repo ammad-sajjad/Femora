@@ -39,6 +39,9 @@ dependencies:
   geolocator: ^14.0.3
   url_launcher: ^6.3.2
   archive: ^4.3.0
+  local_auth: ^3.0.3
+  flutter_secure_storage: ^11.2.0
+  cryptography: ^2.9.0
 
 dependency_overrides:
   path_provider_android: 2.2.15

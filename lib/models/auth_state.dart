@@ -92,8 +92,23 @@ class AuthState extends ChangeNotifier {
   Future<bool> signIn(String email, String password) =>
       _run(() => _service.signInWithEmail(email: email, password: password));
 
-  Future<bool> register(String name, String email, String password) =>
-      _run(() => _service.registerWithEmail(email: email, password: password, name: name));
+  /// The name and password of an account being made, held only until its email code is confirmed.
+  ({String name, String password})? _newAccount;
+
+  /// True while the code on screen is for making a new account (not for signing in).
+  bool get registering => _newAccount != null;
+
+  /// Making an account starts with an email code, so a made-up address never becomes an account: the code
+  /// only arrives in a real mailbox, and the account (with her password) is made once she types it.
+  Future<bool> register(String name, String email, String password) async {
+    final ok = await _run(() async {
+      await _service.sendEmailCode(email, register: true);
+      _codeEmail = email;
+      _newAccount = (name: name, password: password);
+    });
+    if (ok) _watchDelivery();
+    return ok;
+  }
 
   Future<bool> resetPassword(String email) => _run(() => _service.sendPasswordReset(email));
 
@@ -138,7 +153,7 @@ class AuthState extends ChangeNotifier {
   Future<bool> resendCode() {
     final email = _codeEmail;
     if (email == null) return Future.value(false);
-    return _run(() => _service.sendEmailCode(email)).then((ok) {
+    return _run(() => _service.sendEmailCode(email, register: registering)).then((ok) {
       if (ok) _watchDelivery();
       return ok;
     });
@@ -158,19 +173,35 @@ class AuthState extends ChangeNotifier {
           }
           rethrow;
         }
+        final account = _newAccount;
+        _newAccount = null;
         _codeEmail = null;
         _deliveryTimer?.cancel();
+        if (account != null) {
+          try {
+            await _service.finishRegistration(name: account.name, password: account.password);
+          } on AuthException catch (e) {
+            _notice = e.message; // she is signed in either way; this only explains the missing password
+          }
+        }
       });
 
   void cancelCode() {
     _deliveryTimer?.cancel();
     _codeProblem = null;
     _codeEmail = null;
+    _newAccount = null;
     _error = null;
     notifyListeners();
   }
 
   Future<bool> signOut() => _run(() => _service.signOut());
+
+  /// For the Femora server: who is asking (see ApiService.tokenProvider).
+  Future<String?> idToken() => _service.idToken();
+
+  /// Deletes the account itself. The caller erases the data on the phone once this succeeds.
+  Future<bool> deleteAccount() => _run(() => _service.deleteAccount());
 
   /// Signs her out, with a message saying why, if the account has been deactivated or deleted.
   Future<void> checkAccount() async {

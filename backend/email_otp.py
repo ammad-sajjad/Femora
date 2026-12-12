@@ -97,6 +97,8 @@ _firebase_app = None
 
 class EmailStart(BaseModel):
     email: str = Field(min_length=3, max_length=254)
+    # "register" when she is making a new account: an address that already has a confirmed account is told to sign in.
+    purpose: str = Field(default="signin", pattern="^(signin|register)$")
 
 
 class EmailVerify(BaseModel):
@@ -192,14 +194,31 @@ NO_SUCH_MAILBOX = "This email address does not exist. Please check it and try ag
 
 def _send_email(to: str, code: str) -> str | None:
     """Sends the code through Brevo and returns Brevo's message id. Retries Brevo's own short outages (5xx, timeouts)."""
+    html = (f"<p>Your Femora sign-in code is:</p><p style='font-size:28px;font-weight:bold;letter-spacing:6px'>{code}</p>"
+            "<p>It expires in 10 minutes. If you did not ask for it, you can ignore this email.</p>")
+    return _brevo_send(to, f"Your Femora code: {code}", html,
+                       f"Your Femora sign-in code is {code}. It expires in 10 minutes.")
+
+
+DEACTIVATED_NOTICE = ("Someone asked for a Femora sign-in code for this address, but this Femora account has been "
+                      "deactivated, so no code was sent. If that was you and you think this is a mistake, please reply "
+                      "to this email. If it was not you, you can ignore this email.")
+
+
+def _send_deactivated_notice(to: str) -> None:
+    """A deactivated account is told so in its own mailbox, never on screen (the screen would reveal it exists)."""
+    try:
+        _brevo_send(to, "Your Femora account", f"<p>{DEACTIVATED_NOTICE}</p>", DEACTIVATED_NOTICE)
+    except HTTPException:
+        pass  # the screen says "code sent" either way
+
+
+def _brevo_send(to: str, subject: str, html: str, text: str) -> str | None:
     key, sender = os.environ.get("BREVO_API_KEY"), os.environ.get("OTP_SENDER_EMAIL")
     if not key or not sender:
         raise HTTPException(503, "Email codes are not set up on the server yet.")
-    html = (f"<p>Your Femora sign-in code is:</p><p style='font-size:28px;font-weight:bold;letter-spacing:6px'>{code}</p>"
-            "<p>It expires in 10 minutes. If you did not ask for it, you can ignore this email.</p>")
     body = {"sender": {"name": "Femora", "email": sender}, "to": [{"email": to}],
-            "subject": f"Your Femora code: {code}", "htmlContent": html,
-            "textContent": f"Your Femora sign-in code is {code}. It expires in 10 minutes."}
+            "subject": subject, "htmlContent": html, "textContent": text}
     data = json.dumps(body).encode("utf-8")
     for attempt, pause in enumerate((1.5, 3.0, None), 1):
         req = urllib.request.Request("https://api.brevo.com/v3/smtp/email", data=data,
@@ -329,6 +348,8 @@ def _firebase():
     return _firebase_app
 
 
+ALREADY_REGISTERED = ("An account with this email already exists. Please sign in instead, or use "
+                      "\"Forgot password?\" if you do not remember your password.")
 DEACTIVATED = "This account has been deactivated. Please contact Femora support if you think this is a mistake."
 
 
@@ -341,6 +362,15 @@ def _account_disabled(email: str) -> bool:
         return False
 
 
+def _has_confirmed_account(email: str) -> bool:
+    """True if a confirmed account already uses this address. An unconfirmed one (an address nobody proved) does not count."""
+    try:
+        from firebase_admin import auth
+        return bool(auth.get_user_by_email(email, app=_firebase()).email_verified)
+    except Exception:
+        return False
+
+
 def _custom_token(email: str) -> str:
     from firebase_admin import auth
     app = _firebase()
@@ -349,7 +379,10 @@ def _custom_token(email: str) -> str:
         if user.disabled:
             raise HTTPException(403, DEACTIVATED)
         if not user.email_verified:
-            auth.update_user(user.uid, email_verified=True, app=app)
+            # Someone made this account without ever proving the address. Now that its owner has, any password they set
+            # is replaced with a random one, so it cannot be used to get into her account.
+            auth.update_user(user.uid, email_verified=True, password=secrets.token_urlsafe(32), app=app)
+            auth.revoke_refresh_tokens(user.uid, app=app)  # and whoever registered it is signed out everywhere
     except auth.UserNotFoundError:
         user = auth.create_user(email=email, email_verified=True, display_name=email.split("@")[0], app=app)
     token = auth.create_custom_token(user.uid, app=app)
@@ -394,7 +427,14 @@ def start(req: EmailStart, request: Request):
         if email in _bounced and now - _bounced[email] < 24 * 3600:
             raise HTTPException(422, NO_SUCH_MAILBOX)
     if _account_disabled(email):
-        raise HTTPException(403, DEACTIVATED)
+        # Same answer as a real send, so the form cannot be used to find out which addresses have accounts.
+        _send_deactivated_notice(email)
+        with _lock:
+            _email_codes.setdefault(email, []).append(now)
+            _day_count["count"] += 1
+        return {"sent": True, "confirmed": False}
+    if req.purpose == "register" and _has_confirmed_account(email):
+        raise HTTPException(409, ALREADY_REGISTERED)
     code = f"{secrets.randbelow(1_000_000):06d}"
     message_id = _send_email(email, code)
     # Only a real mailbox gets a usable code: if the receiving server says it does not exist, the code is dropped.

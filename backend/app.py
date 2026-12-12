@@ -17,6 +17,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
+import api_auth
+import user_data
 import companion
 import doctors
 import email_otp
@@ -28,7 +30,14 @@ import whatsapp
 MODELS = Path(__file__).parent / "models"
 
 app = FastAPI(title="Femora API", version="0.2.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+# Only signed-in users of the app may use the features (api_auth.py). Registered before CORS so CORS stays outermost
+# and even a refusal carries its headers.
+app.middleware("http")(api_auth.middleware)
+# The app is not a browser and needs no CORS; only our own web pages may call from a browser.
+app.add_middleware(CORSMiddleware, allow_origins=["https://femora.web.app", "https://femora.firebaseapp.com"],
+                   allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
+app.include_router(user_data.router)  # /me/record: her encrypted backup and choices
+app.include_router(api_auth.router)  # /auth/account/delete: she deletes her own account
 app.include_router(companion.router)   # AI companion: /chat, /voice/transcribe, /voice/speak
 app.include_router(report_reader.router)  # /report/explain: photo of a medical report explained in Urdu or English
 app.include_router(places.router)  # /places/nearby: hospitals, gynaecologists, clinics, labs, imaging

@@ -1,16 +1,21 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/lang.dart';
+import '../models/app_lock.dart';
 import '../models/auth_state.dart';
 import '../models/chat_state.dart';
+import '../models/guest_carry.dart';
 import '../models/health_store.dart';
+import '../services/cloud_sync.dart';
 import '../screens/dashboard_screen.dart';
 import '../screens/doctor_qr_screen.dart';
 import '../screens/heart_rate_screen.dart';
 import '../screens/find_doctor_screen.dart';
 import '../screens/nearby_care_screen.dart';
 import '../screens/onboarding_screen.dart';
+import '../screens/privacy_screen.dart';
 import '../screens/reminders_screen.dart';
 import '../screens/report_reader_screen.dart';
 import '../screens/report_screen.dart';
@@ -418,6 +423,29 @@ class ProfilePanel extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (user != null && !user.isGuest && (context.watch<CloudSync?>()?.enabled ?? false)) ...[
+                      _divider(),
+                      _switchRow(
+                        key: const Key('profile_cloud_backup'),
+                        icon: Icons.cloud_done_outlined,
+                        title: t(language, 'Back up my data', 'میرے ڈیٹا کا بیک اپ'),
+                        subtitle: t(language, 'Encrypted, so you keep it if you change phones', 'خفیہ، تاکہ فون بدلنے پر بھی محفوظ رہے'),
+                        value: p.cloudBackup,
+                        onChanged: (v) async {
+                          if (!v && !await _confirmBackupOff(context, language)) return;
+                          await store.saveProfile(p..cloudBackup = v);
+                        },
+                      ),
+                      _divider(),
+                      _switchRow(
+                        key: const Key('profile_improve_ai'),
+                        icon: Icons.insights_outlined,
+                        title: t(language, 'Help improve Femora', 'Femora کو بہتر بنانے میں مدد کریں'),
+                        subtitle: t(language, 'Anonymous, never your name', 'گمنام، کبھی آپ کا نام نہیں'),
+                        value: p.improveAi,
+                        onChanged: (v) => store.saveProfile(p..improveAi = v),
+                      ),
+                    ],
                     _divider(),
                     _item(
                       context,
@@ -427,6 +455,17 @@ class ProfilePanel extends StatelessWidget {
                       () => _confirmDelete(context, store, language),
                       colour: AppColors.accentPink,
                     ),
+                    if (user != null && !user.isGuest) ...[
+                      _divider(),
+                      _item(
+                        context,
+                        const Key('profile_delete_account'),
+                        Icons.person_remove_outlined,
+                        t(language, 'Delete my account', 'میرا اکاؤنٹ حذف کریں'),
+                        () => _confirmDeleteAccount(context, store, auth!, language),
+                        colour: AppColors.accentPink,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -449,17 +488,32 @@ class ProfilePanel extends StatelessWidget {
                 clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [
+                    if (user != null) ...[
+                      _lockRow(context, language),
+                      _divider(),
+                    ],
                     _item(
                       context,
-                      const Key('profile_server'),
-                      Icons.cloud_sync_outlined,
-                      t(language, 'Server address', 'سرور کا پتہ'),
-                      () {
-                        Navigator.pop(context);
-                        showServerAddressDialog(context);
-                      },
+                      const Key('profile_privacy'),
+                      Icons.privacy_tip_outlined,
+                      t(language, 'Privacy policy and terms', 'پرائیویسی پالیسی اور شرائط'),
+                      () => open(const PrivacyScreen()),
                     ),
                     _divider(),
+                    // Development only: a release build has no way to point the app at another server.
+                    if (kDebugMode) ...[
+                      _item(
+                        context,
+                        const Key('profile_server'),
+                        Icons.cloud_sync_outlined,
+                        t(language, 'Server address', 'سرور کا پتہ'),
+                        () {
+                          Navigator.pop(context);
+                          showServerAddressDialog(context);
+                        },
+                      ),
+                      _divider(),
+                    ],
                     _item(
                       context,
                       const Key('profile_about'),
@@ -475,6 +529,10 @@ class ProfilePanel extends StatelessWidget {
                         Icons.logout_rounded,
                         t(language, 'Sign out', 'سائن آؤٹ'),
                         () async {
+                          if (user.isGuest) {
+                            await _guestSignOut(context, store, auth!, user.id, language);
+                            return;
+                          }
                           Navigator.pop(context);
                           await auth!.signOut();
                         },
@@ -504,6 +562,48 @@ class ProfilePanel extends StatelessWidget {
           ),
         ),
       );
+
+  Widget _switchRow({required Key key, required IconData icon, required String title, required String subtitle,
+      required bool value, required ValueChanged<bool> onChanged}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Row(children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(color: const Color(0xFFFDF2F8), borderRadius: BorderRadius.circular(11)),
+          alignment: Alignment.center,
+          child: Icon(icon, color: const Color(0xFF881337), size: 19),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF1E293B))),
+            const SizedBox(height: 2),
+            Text(subtitle, style: const TextStyle(fontFamily: 'Inter', fontSize: 11, color: Color(0xFF64748B))),
+          ]),
+        ),
+        Switch(key: key, value: value, onChanged: onChanged, activeColor: const Color(0xFF881337), activeTrackColor: const Color(0xFFFBCFE8)),
+      ]),
+    );
+  }
+
+  Future<bool> _confirmBackupOff(BuildContext context, String language) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: Text(t(language, 'Turn off backup?', 'بیک اپ بند کریں؟')),
+          content: Text(t(language,
+              'Your backup is deleted from Femora\'s database. Your data stays on this phone, but it will be lost if you change or lose your phone.',
+              'آپ کا بیک اپ Femora کے ڈیٹا بیس سے حذف ہو جائے گا۔ ڈیٹا اس فون پر رہے گا، لیکن فون بدلنے یا گم ہونے پر ضائع ہو جائے گا۔')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t(language, 'Keep backup', 'بیک اپ رکھیں'))),
+            TextButton(key: const Key('profile_backup_off_confirm'), onPressed: () => Navigator.pop(d, true),
+                child: Text(t(language, 'Turn off', 'بند کریں'))),
+          ],
+        ),
+      ) ??
+      false;
 
   Widget _divider() => const Divider(height: 1, thickness: 1, color: Color(0xFFF8FAFC), indent: 56);
 
@@ -569,8 +669,8 @@ class ProfilePanel extends StatelessWidget {
       context: context,
       builder: (d) => AlertDialog(
         title: Text(t(language, 'Delete everything?', 'سب کچھ حذف کریں؟')),
-        content: Text(t(language, 'This removes your profile, results, logs and chat from this phone. It cannot be undone.',
-            'یہ آپ کی پروفائل، نتائج، اندراجات اور گفتگو اس فون سے ہٹا دے گا۔ اسے واپس نہیں لایا جا سکتا۔')),
+        content: Text(t(language, 'This removes your profile, results, logs and chat from this phone, and empties your cloud backup. It cannot be undone.',
+            'یہ آپ کی پروفائل، نتائج، اندراجات اور گفتگو اس فون سے ہٹا دے گا اور آپ کا کلاؤڈ بیک اپ خالی کر دے گا۔ اسے واپس نہیں لایا جا سکتا۔')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t(language, 'Cancel', 'منسوخ کریں'))),
           TextButton(key: const Key('profile_delete_confirm'), onPressed: () => Navigator.pop(d, true), child: Text(t(language, 'Delete', 'حذف کریں'))),
@@ -582,6 +682,130 @@ class ProfilePanel extends StatelessWidget {
     await store.clearAll();
     await chat?.clear();
     if (context.mounted) Navigator.pop(context);
+  }
+
+  /// The app lock switch. Turning it on asks for the fingerprint / PIN once, so she knows it works.
+  Widget _lockRow(BuildContext context, String language) {
+    final lock = Provider.of<AppLock?>(context);
+    if (lock == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(color: const Color(0xFFFDF2F8), borderRadius: BorderRadius.circular(10)),
+            alignment: Alignment.center,
+            child: const Icon(Icons.fingerprint, color: AppColors.primaryBerry, size: 19),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(t(language, 'Lock Femora with fingerprint or PIN', 'فنگر پرنٹ یا PIN سے Femora لاک کریں'),
+                style: const TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1E293B))),
+          ),
+          Switch(
+            key: const Key('profile_app_lock'),
+            value: lock.enabled,
+            activeColor: const Color(0xFF881337),
+            activeTrackColor: const Color(0xFFFBCFE8),
+            onChanged: (on) async {
+              final problem = await lock.setEnabled(on);
+              if (problem != null && problem.isNotEmpty && context.mounted) {
+                // A dialog, not a snack bar: a snack bar would be hidden behind this panel.
+                await showDialog<void>(
+                  context: context,
+                  builder: (d) => AlertDialog(
+                    key: const Key('app_lock_problem'),
+                    content: Text(problem == AppLock.noScreenLock
+                        ? t(language, problem, 'پہلے فون کی سیٹنگز میں اسکرین لاک (PIN، پیٹرن یا فنگر پرنٹ) لگائیں، پھر اسے آن کریں۔')
+                        : problem),
+                    actions: [TextButton(onPressed: () => Navigator.pop(d), child: Text(t(language, 'OK', 'ٹھیک ہے')))],
+                  ),
+                );
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteAccount(BuildContext context, HealthStore store, AuthState auth, String language) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(t(language, 'Delete your account?', 'اپنا اکاؤنٹ حذف کریں؟')),
+        content: Text(t(
+            language,
+            'Your Femora account is deleted for good, and your profile, results, logs and conversations are erased from '
+                'this phone. You can make a new account later, but nothing can be brought back.',
+            'آپ کا Femora اکاؤنٹ ہمیشہ کے لیے حذف ہو جائے گا، اور آپ کی پروفائل، نتائج، اندراجات اور گفتگو اس فون سے مٹا دی '
+                'جائیں گی۔ بعد میں نیا اکاؤنٹ بنا سکتی ہیں، مگر کچھ بھی واپس نہیں آئے گا۔')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t(language, 'Cancel', 'منسوخ کریں'))),
+          TextButton(
+            key: const Key('profile_delete_account_confirm'),
+            onPressed: () => Navigator.pop(d, true),
+            style: TextButton.styleFrom(foregroundColor: const Color(0xFFE11D48)),
+            child: Text(t(language, 'Delete my account', 'اکاؤنٹ حذف کریں')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final chat = Provider.of<ChatState?>(context, listen: false);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    Navigator.pop(context); // close the panel
+    // The account goes first: if that fails (no connection), her data is still there and she can try again.
+    if (!await auth.deleteAccount()) {
+      messenger?.showSnackBar(SnackBar(content: Text(auth.error ?? 'Your account could not be deleted. Please try again.')));
+      return;
+    }
+    await store.clearAll();
+    await chat?.clear();
+    messenger?.showSnackBar(SnackBar(content: Text(t(language, 'Your account and data have been deleted.', 'آپ کا اکاؤنٹ اور ڈیٹا حذف ہو گیا۔'))));
+  }
+
+  /// A guest's data belongs to an account nobody can sign in to again, so signing out asks what to do with it.
+  Future<void> _guestSignOut(BuildContext context, HealthStore store, AuthState auth, String guestId, String language) async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(t(language, 'Keep what you saved?', 'جو محفوظ کیا وہ رکھیں؟')),
+        content: Text(t(
+            language,
+            'You are looking around as a guest. Sign in or create an account next and your logs and results will move to it. '
+                'Or sign out and erase them from this phone.',
+            'آپ مہمان کے طور پر دیکھ رہی ہیں۔ اگلی بار سائن اِن کریں یا اکاؤنٹ بنائیں تو آپ کے اندراجات اور نتائج اس میں منتقل ہو جائیں گے۔ '
+                'یا سائن آؤٹ کر کے انہیں اس فون سے مٹا دیں۔')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: Text(t(language, 'Cancel', 'منسوخ کریں'))),
+          TextButton(
+            key: const Key('guest_sign_out_erase'),
+            onPressed: () => Navigator.pop(d, 'erase'),
+            child: Text(t(language, 'Erase and sign out', 'مٹائیں اور سائن آؤٹ')),
+          ),
+          FilledButton(
+            key: const Key('guest_sign_out_keep'),
+            onPressed: () => Navigator.pop(d, 'keep'),
+            child: Text(t(language, 'Keep and sign in', 'رکھیں اور سائن اِن')),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !context.mounted) return;
+    final chat = Provider.of<ChatState?>(context, listen: false);
+    Navigator.pop(context); // close the panel
+    if (choice == 'keep') {
+      await GuestCarry.remember(guestId);
+      await auth.signOut();
+    } else {
+      await store.clearAll();
+      await chat?.clear();
+      // The anonymous account itself is removed too; if that fails (offline) she is simply signed out.
+      if (!await auth.deleteAccount()) await auth.signOut();
+    }
   }
 
   void _about(BuildContext context, String language) => showAboutDialog(

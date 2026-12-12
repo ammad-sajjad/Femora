@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../models/auth_state.dart';
 import '../models/email_check.dart';
 import '../theme/app_theme.dart';
+import 'privacy_screen.dart';
 import '../widgets/companion_effects.dart';
 
 /// Sign in, register, or look around first.
@@ -138,9 +139,9 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
         _formKey.currentState!.validate();
         return;
       }
-      await auth.register(_name.text.trim(), _email.text.trim(), _password.text);
-      // The account waits for its confirmation link: switch to sign-in with the address filled in.
-      if (mounted && auth.notice != null) setState(() => _registering = false);
+      // A 6-digit code goes to the address; the account is only made once she types it.
+      final sent = await auth.register(_name.text.trim(), _email.text.trim(), _password.text);
+      if (sent && mounted) _openEmailCodeSheet(context);
     } else {
       await auth.signIn(_email.text.trim(), _password.text);
     }
@@ -595,6 +596,19 @@ class _AuthScreenState extends State<AuthScreen> with TickerProviderStateMixin {
                         ],
                       ),
                     ),
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        key: const Key('auth_privacy'),
+                        onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PrivacyScreen())),
+                        style: TextButton.styleFrom(padding: const EdgeInsetsDirectional.only(start: 20), minimumSize: const Size(0, 36)),
+                        child: const Text(
+                          'By continuing you agree to the terms. Read the privacy policy and terms',
+                          style: TextStyle(fontFamily: 'Inter', fontSize: 11.5, color: Color(0xFFB4536F), decoration: TextDecoration.underline),
+                        ),
+                      ),
+                    ),
                     const SizedBox(height: 12),
                   ],
                 ),
@@ -878,12 +892,12 @@ class _EmailCodeSignInState extends State<_EmailCodeSignIn> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(waiting ? 'Enter the code we emailed you' : 'Sign in with a code by email',
+            Text(waiting ? (auth.registering ? 'Confirm your email' : 'Enter the code we emailed you') : 'Sign in with a code by email',
                 style: const TextStyle(fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textDark)),
             const SizedBox(height: 4),
             Text(
               waiting
-                  ? 'We sent it to ${auth.codeEmail}. It can take a minute to arrive. Check your spam folder if you do not see it.'
+                  ? '${auth.registering ? 'Type the 6-digit code we sent to ${auth.codeEmail} to finish making your account.' : 'We sent it to ${auth.codeEmail}.'} It can take a minute to arrive. Check your spam folder if you do not see it.'
                   : 'We will email you a 6-digit code. No password needed.',
               style: const TextStyle(fontFamily: 'Inter', fontSize: 12.5, color: AppColors.textMuted, height: 1.4),
             ),
@@ -979,6 +993,8 @@ class _EmailCodeSignInState extends State<_EmailCodeSignIn> {
                       onPressed: auth.busy
                           ? null
                           : () {
+                              // Making an account: the address is typed on the form behind, so go back there.
+                              if (auth.registering) return Navigator.pop(context);
                               _code.clear();
                               setState(() => _issue = null);
                               context.read<AuthState>().cancelCode();

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -16,7 +17,8 @@ class FemoraHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GestureDetector(
         behavior: HitTestBehavior.translucent,
-        onLongPress: () => showServerAddressDialog(context), // hidden demo setting (also in the profile panel)
+        // Development only: a release build cannot be pointed at another server.
+        onLongPress: kDebugMode ? () => showServerAddressDialog(context) : null,
         child: _layout(context),
       );
 

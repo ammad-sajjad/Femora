@@ -5,20 +5,25 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'firebase_options.dart';
 import 'l10n/lang.dart';
+import 'models/app_lock.dart';
 import 'models/auth_state.dart';
 import 'models/breast.dart';
 import 'models/chat_state.dart';
+import 'models/guest_carry.dart';
 import 'models/health_store.dart';
 import 'models/models.dart';
 import 'models/pcos.dart';
 import 'models/reminders.dart';
 import 'models/self_exam.dart';
 import 'screens/auth_screen.dart';
+import 'screens/lock_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
+import 'widgets/privacy_notice.dart';
 import 'services/api_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'services/auth_service.dart';
+import 'services/cloud_sync.dart';
 import 'services/voice_service.dart';
 import 'theme/app_theme.dart';
 
@@ -45,10 +50,16 @@ Future<void> main() async {
 }
 
 class FemoraApp extends StatefulWidget {
-  const FemoraApp({super.key, this.authService});
+  const FemoraApp({super.key, this.authService, this.appLock, this.cloudSync});
 
   /// Tests pass their own, so a widget test never needs a Firebase app to exist.
   final AuthService? authService;
+
+  /// Tests pass their own, so no fingerprint prompt is needed.
+  final AppLock? appLock;
+
+  /// The cloud backup. The real app backs up to the Femora server; tests get one that does nothing unless they pass one.
+  final CloudSync? cloudSync;
 
   @override
   State<FemoraApp> createState() => _FemoraAppState();
@@ -66,6 +77,8 @@ class _FemoraAppState extends State<FemoraApp> with WidgetsBindingObserver {
     accountCheckEvery: widget.authService == null ? const Duration(seconds: 10) : null,
   );
   late final RemindersState _reminders = RemindersState()..load();
+  late final AppLock _lock = widget.appLock ?? (AppLock()..load());
+  late final CloudSync _cloud = widget.cloudSync ?? (widget.authService == null ? CloudSync() : CloudSync.off());
 
   @override
   void initState() {
@@ -74,12 +87,19 @@ class _FemoraAppState extends State<FemoraApp> with WidgetsBindingObserver {
     // Reminders follow the cycle: recalculated whenever periods are logged or an account's data loads
     _store.onCycleChanged = () => _reminders.apply(_store.cycle);
     _store.onCleared = _reminders.clearAll;
+    // Every request to the Femora server proves who is asking (the server refuses requests without it).
+    ApiService.tokenProvider = _auth.idToken;
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Coming back to the app checks straight away, rather than waiting for the next timed check.
-    if (state == AppLifecycleState.resumed) _auth.checkAccount();
+    if (state == AppLifecycleState.resumed) {
+      _auth.checkAccount();
+      _lock.resumed();
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _lock.paused();
+    }
   }
 
   @override
@@ -94,9 +114,11 @@ class _FemoraAppState extends State<FemoraApp> with WidgetsBindingObserver {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthState>.value(value: _auth),
+        ChangeNotifierProvider<AppLock>.value(value: _lock),
         ChangeNotifierProvider<HealthStore>.value(value: _store),
         ChangeNotifierProvider<AppState>.value(value: _app),
         ChangeNotifierProvider<ChatState>.value(value: _chat),
+        ChangeNotifierProvider<CloudSync>.value(value: _cloud),
         ChangeNotifierProvider<RemindersState>.value(value: _reminders),
         ChangeNotifierProvider(create: (_) => PcosState(onResult: _store.recordPcos)),
         ChangeNotifierProvider(create: (_) => BreastState(onScan: _store.recordScan, onRisk: _store.recordBreastRisk)),
@@ -143,11 +165,21 @@ class _RootState extends State<_Root> {
 
   /// Points the on-device stores at whoever is signed in. Results and conversations are kept per account,
   /// so a shared phone never shows one woman another's data.
-  void _followAccount(String? id) {
+  Future<void> _followAccount(String? id) async {
     if (id == null || id == _loadedFor) return;
     _loadedFor = id;
-    context.read<HealthStore>().useAccount(id);
-    context.read<ChatState>().useAccount(id);
+    final store = context.read<HealthStore>();
+    final chat = context.read<ChatState>();
+    final cloud = context.read<CloudSync>();
+    final guest = context.read<AuthState>().user?.isGuest ?? true;
+    cloud.begin();
+    // A guest who chose to keep her data brings it to the account she signs in with (if it has none yet).
+    await GuestCarry.moveTo(id);
+    final loading = store.useAccount(id);
+    chat.useAccount(id);
+    await loading;
+    // On a new phone, her backup is brought back before the welcome questions would be asked again.
+    if (store.account == id) await cloud.attach(store, guest: guest);
   }
 
   @override
@@ -157,12 +189,14 @@ class _RootState extends State<_Root> {
 
     if (!auth.ready) return const _Splash();
     if (!auth.signedIn) {
+      if (_loadedFor != null) context.read<CloudSync>().detach();
       _loadedFor = null;
       return const AuthScreen();
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _followAccount(auth.user!.id));
-    if (!store.loaded || store.account != auth.user!.id) return const _Splash();
-    return store.profile.onboarded ? const MainShellScreen() : const OnboardingScreen();
+    if (!store.loaded || store.account != auth.user!.id || context.watch<CloudSync>().checking) return const _Splash();
+    if (context.watch<AppLock>().locked) return const LockScreen();
+    return store.profile.onboarded ? const PrivacyNoticeGate(child: MainShellScreen()) : const OnboardingScreen();
   }
 }
 

@@ -577,7 +577,7 @@ class DoctorAvatar extends StatelessWidget {
       child: ClipOval(
         child: ref == null
             ? initials
-            : Image.network(ApiService.doctorPhotoUrl(ref),
+            : Image.network(ApiService.doctorPhotoUrl(ref), headers: ApiService.imageHeaders,
                 width: size, height: size, fit: BoxFit.cover, errorBuilder: (_, __, ___) => initials, frameBuilder: (context, child, frame, sync) {
                 return AnimatedOpacity(opacity: frame == null && !sync ? 0 : 1, duration: const Duration(milliseconds: 300), child: frame == null && !sync ? initials : child);
               }),

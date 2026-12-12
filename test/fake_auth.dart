@@ -45,10 +45,10 @@ class FakeAuth implements AuthService {
   }
 
   @override
-  Future<AppUser> registerWithEmail({required String email, required String password, required String name}) async {
-    calls.add('registerWithEmail:$email:$name');
-    if (failWith != null) _fail();
-    return _succeed(AppUser(id: 'uid-${email.hashCode}', email: email, name: name));
+  Future<void> finishRegistration({required String name, required String password}) async {
+    calls.add('finishRegistration:$name');
+    final u = _user!;
+    _succeed(AppUser(id: u.id, email: u.email, name: name));
   }
 
   @override
@@ -79,8 +79,8 @@ class FakeAuth implements AuthService {
       bouncing.contains(email) ? 'This email address does not exist. Please check it and try again.' : null;
 
   @override
-  Future<void> sendEmailCode(String email) async {
-    calls.add('sendEmailCode:$email');
+  Future<void> sendEmailCode(String email, {bool register = false}) async {
+    calls.add('sendEmailCode:$email${register ? ':register' : ''}');
     if (failWith != null) _fail();
   }
 
@@ -98,6 +98,20 @@ class FakeAuth implements AuthService {
   Future<bool> stillActive() async {
     calls.add('stillActive');
     return active;
+  }
+
+  @override
+  Future<String?> idToken() async => _user == null ? null : 'token-${_user!.id}';
+
+  /// The message deleting the account should fail with, or null to succeed.
+  String? failDelete;
+
+  @override
+  Future<void> deleteAccount() async {
+    calls.add('deleteAccount');
+    if (failDelete != null) throw AuthException(failDelete!);
+    _user = null;
+    _controller.add(null);
   }
 
   @override

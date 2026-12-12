@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/local_crypto.dart';
 
 import '../services/api_service.dart';
 import 'health_store.dart';
@@ -78,7 +79,12 @@ class ChatState extends ChangeNotifier {
         await prefs.setString(_key, prefs.getString(_legacyKey)!);
         await prefs.remove(_legacyKey);
       }
-      final raw = prefs.getString(_key);
+      String? raw;
+      try {
+        raw = await LocalCrypto.open(prefs.getString(_key));
+      } on UnreadableData {
+        await prefs.remove(_key); // the phone's key was reset: start a new conversation
+      }
       if (raw != null) {
         _messages = (jsonDecode(raw) as List).map((e) => ChatMsg.fromJson(e as Map<String, dynamic>)).toList();
       }
@@ -91,7 +97,9 @@ class ChatState extends ChangeNotifier {
   Future<void> _save() async {
     try {
       final keep = _messages.length > maxStored ? _messages.sublist(_messages.length - maxStored) : _messages;
-      await (await SharedPreferences.getInstance()).setString(_key, jsonEncode(keep.map((m) => m.toJson()).toList()));
+      // Encrypted on the phone, like the health records (LocalCrypto).
+      await (await SharedPreferences.getInstance())
+          .setString(_key, await LocalCrypto.seal(jsonEncode(keep.map((m) => m.toJson()).toList())));
     } catch (_) {}
   }
 

@@ -7,3 +7,5 @@ pillow==12.3.0
 python-multipart==0.0.32
 edge-tts>=7.4.2  # 7.2.x is refused by Microsoft (403) since Dec 2026
 firebase-admin==7.7.0
+pymongo[srv]>=4.10  # MongoDB Atlas: encrypted backups (user_data.py)
+cryptography>=43  # AES-256-GCM for the backups
