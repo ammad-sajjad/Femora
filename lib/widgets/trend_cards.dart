@@ -29,18 +29,24 @@ class TrendCard extends StatelessWidget {
   const TrendCard({super.key, required this.title, this.subtitle, required this.child});
 
   @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.fromLTRB(18, 14, 18, 0),
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        decoration: BoxDecoration(color: AppColors.cardWhite, borderRadius: BorderRadius.circular(22), boxShadow: AppTheme.softShadow),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: _s(15, w: FontWeight.w700)),
-            if (subtitle != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(subtitle!, style: _s(11.5, c: AppColors.textMuted))),
-            const SizedBox(height: 10),
-            child,
-          ],
+  // These cards are still English, so lay them out left-to-right. In an Urdu page the trailing full stop
+  // moved to the front ("No mood logged in this period." became ".No mood logged in this period") and the
+  // charts mirrored away from their axis labels. Remove once the strings are translated.
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(18, 14, 18, 0),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          decoration: BoxDecoration(color: AppColors.cardWhite, borderRadius: BorderRadius.circular(22), boxShadow: AppTheme.softShadow),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: _s(15, w: FontWeight.w700)),
+              if (subtitle != null) Padding(padding: const EdgeInsets.only(top: 2), child: Text(subtitle!, style: _s(11.5, c: AppColors.textMuted))),
+              const SizedBox(height: 10),
+              child,
+            ],
+          ),
         ),
       );
 }

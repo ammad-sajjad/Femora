@@ -190,6 +190,7 @@ void main() {
     });
 
     test('greeting reads naturally in Urdu at every time of day', () {
+      expect(HomeDashboardScreen.greeting(DateTime(2026, 9, 20, 0), language: 'ur'), 'شام بخیر');
       expect(HomeDashboardScreen.greeting(DateTime(2026, 9, 20, 8), language: 'ur'), 'صبح بخیر');
       expect(HomeDashboardScreen.greeting(DateTime(2026, 9, 20, 14), language: 'ur'), 'دوپہر بخیر');
       expect(HomeDashboardScreen.greeting(DateTime(2026, 9, 20, 20), language: 'ur'), 'شام بخیر');

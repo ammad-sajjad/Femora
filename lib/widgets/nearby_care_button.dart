@@ -4,7 +4,6 @@ import '../models/doctors.dart';
 import '../models/places.dart';
 import '../screens/find_doctor_screen.dart';
 import '../screens/nearby_care_screen.dart';
-import '../theme/app_theme.dart';
 
 /// "Find a ... near you": opens the nearby care map on the right kind of place, or, with [doctor], the doctor search.
 class NearbyCareButton extends StatelessWidget {

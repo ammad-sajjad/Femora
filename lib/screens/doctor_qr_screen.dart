@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -10,7 +9,6 @@ import '../models/doctor_link.dart';
 import '../models/doctor_summary.dart';
 import '../models/health_store.dart';
 import '../models/self_exam.dart';
-import '../theme/app_theme.dart';
 import 'report_screen.dart';
 
 /// Interactive touch spring compression
@@ -313,32 +311,11 @@ class _DoctorQrScreenState extends State<DoctorQrScreen> with SingleTickerProvid
           ),
           const SizedBox(height: 14),
 
-          // Timer Validity Pill
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF1F2),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFFECDD3)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.timer_outlined, size: 14, color: Color(0xFFBE185D)),
-                const SizedBox(width: 6),
-                Text(
-                  t(language, 'Secure Instant Sync Valid for 15:00', 'محفوظ فوری ہم آہنگی 15:00 تک مؤثر'),
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF9D174D),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
+          // A "Secure Instant Sync Valid for 15:00" pill used to sit here. It was not true: DoctorLink.build
+          // returns "$viewer#r=<zlib+base64 of her results>" with no token and no timestamp, and the payload
+          // lives in the URL fragment, which never even reaches a server. Nothing can expire it - anyone who
+          // photographs the code can decode it forever. The privacy note just below already says this
+          // accurately, so the false claim is simply gone rather than restated.
 
           // Patient Name and Panel title
           Row(

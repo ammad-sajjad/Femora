@@ -43,8 +43,11 @@ class _LockScreenState extends State<LockScreen> {
                 const Text('Femora is locked',
                     style: TextStyle(fontFamily: 'Inter', fontSize: 22, fontWeight: FontWeight.w700, color: AppColors.primaryBerry)),
                 const SizedBox(height: 8),
+                // Untranslated, so force left-to-right: in Urdu the trailing full stop moved to the front.
                 const Text('Use your fingerprint, face or phone PIN to open your health records.',
-                    textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Inter', fontSize: 14, color: Color(0xFF64748B))),
+                    textAlign: TextAlign.center,
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(fontFamily: 'Inter', fontSize: 14, color: Color(0xFF64748B))),
                 if (_problem != null) ...[
                   const SizedBox(height: 12),
                   Text(_problem!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: Color(0xFFE11D48))),

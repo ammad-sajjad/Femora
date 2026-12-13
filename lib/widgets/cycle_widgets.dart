@@ -529,7 +529,7 @@ class MonthCalendar extends StatelessWidget {
                   color: Color(0xFF1E1B1E),
                 ),
               ),
-              if (engine.hasHistory && engine.cycleDay != null) ...[
+              if (engine.hasHistory) ...[
                 const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -947,7 +947,7 @@ class CycleHistory extends StatelessWidget {
                   ],
                 ),
               ),
-              if (engine.hasHistory && engine.cycleDay != null)
+              if (engine.hasHistory)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(

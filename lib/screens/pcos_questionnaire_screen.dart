@@ -63,6 +63,12 @@ class _PCOSQuestionnaireScreenState extends State<PCOSQuestionnaireScreen> {
       _symptoms['pimples'] = previous.pimples;
       _fastFood = previous.fastFood;
       _regularExercise = previous.regularExercise;
+    } else {
+      // First time: she already gave these in onboarding ("tell us a little about you"), so do not ask twice.
+      final profile = context.read<HealthStore>().profile;
+      if (profile.age != null) _ageController.text = '${profile.age}';
+      if (profile.heightCm != null) _heightController.text = formatNumber(profile.heightCm!);
+      if (profile.weightKg != null) _weightController.text = formatNumber(profile.weightKg!);
     }
   }
 

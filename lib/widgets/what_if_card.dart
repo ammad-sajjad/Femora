@@ -130,17 +130,16 @@ class _WhatIfBody extends StatelessWidget {
                 padding: EdgeInsets.symmetric(horizontal: 14),
                 child: Icon(Icons.arrow_forward_rounded, color: Color(0xFFBE185D), size: 20),
               ),
-              Flexible(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('With your changes', overflow: TextOverflow.ellipsis, style: _s(11, w: FontWeight.w600, c: AppColors.textMuted)),
+                    Text('With your changes', maxLines: 2, style: _s(11, w: FontWeight.w600, c: AppColors.textMuted)),
                     const SizedBox(height: 2),
                     Text('${live.percent}%', key: const Key('whatif_live'), style: _s(22, w: FontWeight.w800, c: _levelColor(live.riskLevel))),
                   ],
                 ),
               ),
-              const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
@@ -170,7 +169,13 @@ class _WhatIfBody extends StatelessWidget {
     final bmi = st.bmi;
     final quick = st.quick;
 
-    return Container(
+    // This card's text has not been translated yet, so force left-to-right. Laying English out in an Urdu
+    // (right-to-left) page moves its punctuation and units to the wrong end: "≥ 150 mins aerobic or strength"
+    // rendered as "mins aerobic or strength 150 ≤", "> 3 times per week" as "times per week 3 <", and
+    // "68.0 kg · BMI 25.9" as "kg · BMI 25.9 68.0". Remove this wrapper once the strings are translated.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Container(
       key: const Key('whatif_card'),
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -406,6 +411,7 @@ class _WhatIfBody extends StatelessWidget {
           ],
         ),
       ),
+    ),
     );
   }
 

@@ -4,7 +4,6 @@ import '../l10n/lang.dart';
 import '../models/cycle_engine.dart';
 import '../models/health_store.dart';
 import '../models/models.dart';
-import '../theme/app_theme.dart';
 import '../widgets/cycle_widgets.dart';
 import '../widgets/femora_header.dart';
 import 'hormone_insights_screen.dart';

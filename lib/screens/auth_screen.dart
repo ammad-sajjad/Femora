@@ -798,7 +798,7 @@ class _FluidPress extends StatefulWidget {
   final VoidCallback? onTap;
   final Key? widgetKey;
 
-  const _FluidPress({super.key, required this.child, this.onTap, this.widgetKey});
+  const _FluidPress({required this.child, this.onTap, this.widgetKey});
 
   @override
   State<_FluidPress> createState() => _FluidPressState();

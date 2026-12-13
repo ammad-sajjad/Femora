@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:femora/models/chat_state.dart';
 import 'package:femora/models/health_store.dart';
-import 'package:femora/models/models.dart';
 import 'package:femora/services/local_crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

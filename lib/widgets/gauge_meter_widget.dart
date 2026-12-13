@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
 
 class GaugeMeterWidget extends StatefulWidget {
   final double percentage; // 0.0 to 1.0 (e.g. 0.79 for 79%)

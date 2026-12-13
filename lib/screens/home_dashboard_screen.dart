@@ -6,7 +6,6 @@ import '../models/cycle_engine.dart';
 import '../models/health_store.dart';
 import '../models/models.dart';
 import '../models/self_exam.dart';
-import '../theme/app_theme.dart';
 import '../widgets/body_clock.dart';
 import '../widgets/cycle_widgets.dart';
 import '../widgets/femora_header.dart';
@@ -69,9 +68,12 @@ class _FluidPressState extends State<_FluidPress> with SingleTickerProviderState
 class HomeDashboardScreen extends StatelessWidget {
   const HomeDashboardScreen({super.key});
 
-  static String greeting(DateTime now, {String language = 'en'}) => now.hour < 12
-      ? t(language, 'Good morning', 'صبح بخیر')
-      : (now.hour < 17 ? t(language, 'Good afternoon', 'دوپہر بخیر') : t(language, 'Good evening', 'شام بخیر'));
+  static String greeting(DateTime now, {String language = 'en'}) {
+    // 5am to noon is morning. Midnight through 4am stays evening.
+    if (now.hour >= 5 && now.hour < 12) return t(language, 'Good morning', 'صبح بخیر');
+    if (now.hour >= 12 && now.hour < 17) return t(language, 'Good afternoon', 'دوپہر بخیر');
+    return t(language, 'Good evening', 'شام بخیر');
+  }
 
   static String ago(DateTime date, DateTime now, {String language = 'en'}) {
     final days = DateTime(now.year, now.month, now.day).difference(DateTime(date.year, date.month, date.day)).inDays;
@@ -545,8 +547,11 @@ class HomeDashboardScreen extends StatelessWidget {
                                     borderRadius: BorderRadius.circular(12),
                                     border: Border.all(color: Colors.white.withOpacity(0.3), width: 0.8),
                                   ),
+                                  // Untranslated, so lay it out left-to-right: in Urdu the trailing full
+                                  // stop jumped to the front and it read ".OVULATION EST".
                                   child: const Text(
                                     'OVULATION EST.',
+                                    textDirection: TextDirection.ltr,
                                     style: TextStyle(
                                       fontFamily: 'Inter',
                                       fontSize: 9.5,

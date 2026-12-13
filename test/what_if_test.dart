@@ -419,4 +419,30 @@ void main() {
       expect(chat.messages.first.text, contains('what-if'));
     });
   });
+
+group('right-to-left (Urdu)', () {
+  testWidgets('the card lays its untranslated English out left-to-right', (tester) async {
+    // In an Urdu page the card inherits RTL, which moves English punctuation and units to the wrong end:
+    // "≥ 150 mins aerobic or strength" rendered as "mins aerobic or strength 150 ≤", "> 3 times per week"
+    // as "times per week 3 <", and the heading as "?What if I changed something". Measured on a real phone.
+    final server = _Server();
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('ur'),
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          body: SingleChildScrollView(
+            child: WhatIfCard(answers: answers(), result: pcosResult(), api: ApiService(client: server.client)),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(const Key('whatif_card'));
+    expect(card, findsOneWidget);
+    expect(Directionality.of(tester.element(card)), TextDirection.ltr,
+        reason: 'English card text must not be laid out right-to-left: punctuation and units end up reversed');
+  });
+});
 }

@@ -190,17 +190,6 @@ class _FindDoctorScreenState extends State<FindDoctorScreen> {
         ),
         actions: [
           Container(
-            margin: const EdgeInsets.only(right: 8),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFFF3F4F6)),
-            ),
-            child: IconButton(
-              icon: const Icon(Icons.notifications_none_rounded, color: Color(0xFF374151), size: 22),
-              onPressed: () {},
-            ),
-          ),
-          Container(
             margin: const EdgeInsets.only(right: 16),
             width: 38,
             height: 38,
@@ -432,8 +421,14 @@ class _FindDoctorScreenState extends State<FindDoctorScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          // This said "100% Vetted Endocrine Care" and "All specialists hold verified PMDC
+                          // licensure with specialized hormonal health training". Femora vets nobody: the
+                          // listings are scraped from Oladoc and the PMDC flag is Oladoc's. The honest
+                          // sentence above is only shown for non-Oladoc sources, so for the usual Oladoc
+                          // results this banner was the only vetting statement she saw - and it was false.
+                          // Wording and Urdu reused verbatim from that existing disclaimer.
                           Text(
-                            t(language, '100% Vetted Endocrine Care', '100% تصدیق شدہ نگہداشت'),
+                            t(language, 'Femora does not verify doctors', 'Femora ڈاکٹروں کی تصدیق نہیں کرتا'),
                             style: const TextStyle(
                               fontFamily: 'Inter',
                               fontSize: 13.5,
@@ -443,8 +438,8 @@ class _FindDoctorScreenState extends State<FindDoctorScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            t(language, 'All specialists hold verified PMDC licensure with specialized hormonal health training.',
-                                'تمام ماہرین PMDC سے تصدیق شدہ ہیں اور ہارمونل صحت کی تربیت رکھتے ہیں۔'),
+                            t(language, 'Check PMDC registration before your visit.',
+                                'ملاقات سے پہلے PMDC رجسٹریشن چیک کریں۔'),
                             style: const TextStyle(
                               fontFamily: 'Inter',
                               fontSize: 11.5,
@@ -698,7 +693,9 @@ class _DoctorCard extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
-                                  '• ${d.pmdcVerified ? "98% Satisfaction" : d.specialty}',
+                                  // Was '98% Satisfaction' for any PMDC-flagged doctor: a fabricated
+                                  // statistic Femora has no source for. Her specialty is real data.
+                                  '• ${d.specialty}',
                                   style: const TextStyle(fontFamily: 'Inter', fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF9D174D)),
                                 ),
                               ] else
@@ -743,11 +740,16 @@ class _DoctorCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          d.openNow == false
-                              ? t(language, 'Next Slot: Tomorrow · 11:00 AM', 'اگلا وقت: کل · 11:00 بجے')
+                          // Whatever Oladoc actually published for her, never an invented time. These three
+                          // strings used to be hard-coded ("Available Today · 04:30 PM", "Next Slot:
+                          // Tomorrow · 11:00 AM", "Available in 30 mins"), so every open doctor advertised
+                          // the same 4:30 PM slot next to a green dot and a Reserve Slot button - a slot a
+                          // woman could travel for. The dot colour already shows open/closed.
+                          d.clinics.map((c) => c.available.trim()).firstWhere((a) => a.isNotEmpty, orElse: () => '').isNotEmpty
+                              ? d.clinics.map((c) => c.available.trim()).firstWhere((a) => a.isNotEmpty)
                               : d.onlineOnly
-                                  ? t(language, 'Available in 30 mins · Video Consult', '30 منٹ میں دستیاب · ویڈیو مشورہ')
-                                  : t(language, 'Available Today · 04:30 PM', 'آج دستیاب · 04:30 شام'),
+                                  ? t(language, 'Video consultation', 'ویڈیو مشورہ')
+                                  : t(language, 'Available', 'دستیاب'),
                           style: const TextStyle(fontFamily: 'Inter', fontSize: 11.5, fontWeight: FontWeight.w500, color: Color(0xFF4B5563)),
                         ),
                       ],
@@ -847,10 +849,6 @@ class DoctorProfileScreen extends StatelessWidget {
           style: const TextStyle(fontFamily: 'Inter', fontSize: 17, fontWeight: FontWeight.w700, color: Color(0xFF111827)),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.tune_rounded, color: Color(0xFF374151)),
-            onPressed: () {},
-          ),
           Container(
             margin: const EdgeInsets.only(right: 16),
             width: 34,
@@ -1561,13 +1559,19 @@ class DoctorProfileScreen extends StatelessWidget {
               ),
             ),
 
-            // Footer note
+            // Footer note. This claimed "Credentials, biometric oversight, and PMDC certificates
+            // authenticated via verified health registries. Consultations scheduled securely through
+            // Femora." None of it is real: the only mention of biometrics or health registries in the whole
+            // codebase was that sentence, and booking opens the clinic's Oladoc URL rather than anything in
+            // Femora. Replaced with the two honest sentences already translated elsewhere in this file.
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
               child: Text(
                 t(language,
-                    'Credentials, biometric oversight, and PMDC certificates authenticated via verified health registries. Consultations scheduled securely through Femora.',
-                    'اسناد، بائیو میٹرک نگرانی اور PMDC سرٹیفکیٹس کی تصدیق شدہ ہیلتھ رجسٹری کے ذریعے تصدیق کی گئی ہے۔'),
+                    'Femora does not verify doctors: check PMDC registration before your visit. '
+                        'Appointments are booked on Oladoc.',
+                    'Femora ڈاکٹروں کی تصدیق نہیں کرتا: ملاقات سے پہلے PMDC رجسٹریشن چیک کریں۔ '
+                        'اپائنٹمنٹ Oladoc پر بک ہوتی ہے۔'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontFamily: 'Inter', fontSize: 11, color: Color(0xFF9CA3AF), height: 1.4),
               ),

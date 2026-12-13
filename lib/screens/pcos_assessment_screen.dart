@@ -370,7 +370,11 @@ class PCOSAssessmentScreen extends StatelessWidget {
               Icon(Icons.lock_outline_rounded, color: Color(0xFF94A3B8), size: 13),
               SizedBox(width: 6),
               Text(
-                'HIPAA-aligned • Encrypted • 2-3 mins',
+                // Not "HIPAA-aligned": HIPAA is US law and Femora has no Business Associate Agreement with
+                // Google (Gemini), Brevo or MongoDB Atlas, all of which process user data -- and the free
+                // Gemini tier may use submitted text to improve Google products. Encryption is claimed
+                // because it is real: AES-256-GCM on the phone (LocalCrypto) and for the cloud backup.
+                'Encrypted • 2-3 mins',
                 style: TextStyle(
                   fontFamily: 'Inter',
                   fontSize: 11.5,
@@ -671,8 +675,11 @@ class PCOSAssessmentScreen extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
+                  // The server sends this in English only (backend/app.py DISCLAIMER), so lay it out
+                  // left-to-right: in Urdu the trailing full stop jumped to the front (".evaluation").
                   child: Text(
                     result.disclaimer,
+                    textDirection: TextDirection.ltr,
                     style: const TextStyle(
                       fontFamily: 'Inter',
                       fontSize: 12,

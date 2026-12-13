@@ -84,7 +84,9 @@ class CycleHistoryChartCard extends StatelessWidget {
     return TrendCard(
       key: const Key('dash_cycle_history'),
       title: 'Cycle history',
-      subtitle: 'Length of your last ${ls.length} cycles in days. The shaded band is the usual 21 to 35.',
+      subtitle: ls.isEmpty
+          ? 'Your cycle lengths will show here after two periods.'
+          : 'Length of your last ${ls.length} ${ls.length == 1 ? 'cycle' : 'cycles'} in days. The shaded band is the usual 21 to 35.',
       child: ls.isEmpty
           ? Text('Log at least two periods to see how long your cycles are.', key: const Key('dash_no_history'), style: _s(12.5, c: AppColors.textMuted))
           : Column(
