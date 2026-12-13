@@ -984,7 +984,7 @@ class CycleHistory extends StatelessWidget {
   }
 }
 
-/// What tapping a calendar day offers.
+/// What tapping a calendar day offers: a floating card with the day, what it is in her cycle, and what she can log.
 Future<void> showDayActions(BuildContext context, DateTime date) async {
   final store = context.read<HealthStore>();
   final today = dayOf(store.now());
@@ -994,124 +994,275 @@ Future<void> showDayActions(BuildContext context, DateTime date) async {
   final isStart = store.periods.any((e) => e.start == d);
   final canEnd = !d.isAfter(today) && store.periods.any((e) => !e.start.isAfter(d) && daysBetween(e.start, d) < 15);
   final l = store.profile.language;
+
+  // The same colours the calendar uses for this kind of day
+  final (String label, IconData icon, Color accent, Color tint) = info.period
+      ? (t(l, 'Period day', 'پیریڈ کا دن'), Icons.water_drop_rounded, const Color(0xFF9F1239), const Color(0xFFFFE4EC))
+      : info.ovulation
+          ? (t(l, 'Estimated ovulation', 'بیضہ بننے کا اندازاً دن'), Icons.egg_alt_outlined, const Color(0xFF059669), const Color(0xFFD1FAE5))
+          : info.predictedPeriod
+              ? (t(l, 'Expected period', 'متوقع پیریڈ'), Icons.water_drop_outlined, const Color(0xFFBE185D), const Color(0xFFFCE7F3))
+              : info.fertile
+                  ? (t(l, 'Fertile window', 'زرخیز دن'), Icons.spa_outlined, const Color(0xFF0F766E), const Color(0xFFCCFBF1))
+                  : info.pastOvulation
+                      ? (t(l, 'Ovulation (passed)', 'بیضہ بننے کا دن (گزر گیا)'), Icons.egg_alt_outlined, const Color(0xFF0F766E), const Color(0xFFE6F7F1))
+                      : info.pastFertile
+                          ? (t(l, 'Fertile window (passed)', 'زرخیز دن (گزر گئے)'), Icons.spa_outlined, const Color(0xFF0F766E), const Color(0xFFE6F7F1))
+                          : (t(l, 'Regular day', 'عام دن'), Icons.wb_sunny_outlined, const Color(0xFF64748B), const Color(0xFFF1F5F9));
+  final description = info.period
+      ? t(l, 'A logged period day', 'درج شدہ پیریڈ کا دن')
+      : info.ovulation
+          ? t(l, 'Femora estimates you ovulate around this day.', 'Femora کے اندازے کے مطابق اس دن کے قریب بیضہ بنتا ہے۔')
+          : info.predictedPeriod
+              ? t(l, 'Your period is expected around this day.', 'اس دن کے قریب آپ کا پیریڈ متوقع ہے۔')
+              : info.fertile
+                  ? t(l, 'In the estimated fertile window. An estimate, not contraception.', 'اندازاً زرخیز دنوں میں۔ یہ ایک اندازہ ہے، مانع حمل طریقہ نہیں۔')
+                  : info.pastOvulation || info.pastFertile
+                      ? t(l, 'Part of this cycle\'s estimated fertile window, now passed.', 'اس سائیکل کے اندازاً زرخیز دنوں کا حصہ، جو گزر چکے ہیں۔')
+                      : t(l, 'No period expected', 'پیریڈ متوقع نہیں');
+  final relative = d == today
+      ? t(l, 'Today', 'آج')
+      : d == addDays(today, -1)
+          ? t(l, 'Yesterday', 'کل')
+          : d == addDays(today, 1)
+              ? t(l, 'Tomorrow', 'آنے والا کل')
+              : d.isAfter(today)
+                  ? t(l, 'In ${daysBetween(today, d)} days', '${daysBetween(today, d)} دن بعد')
+                  : t(l, '${daysBetween(d, today)} days ago', '${daysBetween(d, today)} دن پہلے');
+
+  Widget action({
+    required Key key,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    bool danger = false,
+  }) {
+    final color = danger ? const Color(0xFF9E1B46) : const Color(0xFFE11D48);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Material(
+        color: danger ? const Color(0xFFFFF7F8) : const Color(0xFFFFFBFC),
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          key: key,
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: danger ? const Color(0xFFFBD5DC) : const Color(0xFFFCE7F3), width: 1.2),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(color: danger ? const Color(0xFFFFE4E8) : const Color(0xFFFFE4EC), borderRadius: BorderRadius.circular(12)),
+                  child: Icon(icon, color: color, size: 21),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: _t(14.5, w: FontWeight.w700, c: danger ? color : const Color(0xFF1E1B1E))),
+                      const SizedBox(height: 2),
+                      Text(subtitle, style: _t(12, c: const Color(0xFF64748B), h: 1.3)),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: color.withValues(alpha: 0.5)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   await showModalBottomSheet<void>(
     context: context,
-    showDragHandle: true,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    useRootNavigator: true,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    barrierColor: const Color(0xFF1E1B1E).withValues(alpha: 0.45),
     builder: (sheet) => SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(fmtDay(d, language: l), style: _t(18, w: FontWeight.w800, c: const Color(0xFF1E1B1E))),
-            const SizedBox(height: 2),
-            Text(
-              info.period
-                  ? t(l, 'A logged period day', 'درج شدہ پیریڈ کا دن')
-                  : info.ovulation
-                      ? t(l, 'Estimated ovulation day', 'بیضہ بننے کا اندازاً دن')
-                      : info.predictedPeriod
-                          ? t(l, 'An expected period day', 'متوقع پیریڈ کا دن')
-                          : info.fertile
-                              ? t(l, 'In the estimated fertile window', 'اندازاً زرخیز دنوں میں')
-                              : info.pastOvulation
-                                  ? t(l, 'Estimated ovulation day (passed)', 'بیضہ بننے کا اندازاً دن (گزر گیا)')
-                                  : info.pastFertile
-                                      ? t(l, 'In this cycle\'s fertile window (passed)', 'اس سائیکل کے زرخیز دن (گزر گئے)')
-                                      : t(l, 'No period expected', 'پیریڈ متوقع نہیں'),
-              style: _t(13, c: const Color(0xFF64748B)),
+        // Floats above the bottom of the screen as a card, rather than sitting flush against it
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 30, offset: const Offset(0, 10))],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Header: the day and what it is in her cycle
+                Container(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 12, 18),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: [tint, Colors.white], begin: Alignment.topCenter, end: Alignment.bottomCenter),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(color: accent.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(2)),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.18), blurRadius: 12, offset: const Offset(0, 4))],
+                            ),
+                            child: Icon(icon, color: accent, size: 26),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(relative.toUpperCase(), style: _t(11, w: FontWeight.w700, c: accent, ls: 0.8)),
+                                const SizedBox(height: 2),
+                                Text(fmtDay(d, language: l), style: _t(20, w: FontWeight.w800, c: const Color(0xFF1E1B1E))),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            key: const Key('day_close'),
+                            tooltip: t(l, 'Close', 'بند کریں'),
+                            onPressed: () => Navigator.pop(sheet),
+                            style: IconButton.styleFrom(backgroundColor: Colors.white),
+                            icon: const Icon(Icons.close_rounded, size: 20, color: Color(0xFF64748B)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20), border: Border.all(color: accent.withValues(alpha: 0.3))),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(width: 8, height: 8, decoration: BoxDecoration(color: accent, shape: BoxShape.circle)),
+                            const SizedBox(width: 7),
+                            Text(label, style: _t(12, w: FontWeight.w700, c: accent)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(description, style: _t(13, c: const Color(0xFF64748B), h: 1.4)),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!d.isAfter(today))
+                        action(
+                          key: const Key('day_log_start'),
+                          icon: Icons.water_drop_rounded,
+                          title: t(l, 'My period started this day', 'میرا پیریڈ اس دن شروع ہوا'),
+                          subtitle: t(l, 'Log the first day of a period', 'پیریڈ کا پہلا دن درج کریں'),
+                          onTap: () {
+                            Navigator.pop(sheet);
+                            runLog(context, store.logPeriodStart(d), t(l, 'Period start saved.', 'پیریڈ کا آغاز محفوظ ہو گیا۔'));
+                          },
+                        ),
+                      if (canEnd)
+                        action(
+                          key: const Key('day_log_end'),
+                          icon: Icons.check_circle_outline_rounded,
+                          title: t(l, 'My period ended this day', 'میرا پیریڈ اس دن ختم ہوا'),
+                          subtitle: t(l, 'Log the last day of bleeding', 'خون آنے کا آخری دن درج کریں'),
+                          onTap: () {
+                            Navigator.pop(sheet);
+                            runLog(context, store.logPeriodEnd(d), t(l, 'Period end saved.', 'پیریڈ کا اختتام محفوظ ہو گیا۔'));
+                          },
+                        ),
+                      if (isStart)
+                        action(
+                          key: const Key('day_edit_start'),
+                          icon: Icons.edit_calendar_rounded,
+                          title: t(l, 'Change the start date', 'شروع ہونے کی تاریخ بدلیں'),
+                          subtitle: t(l, 'Move this period to another day', 'اس پیریڈ کو کسی اور دن پر منتقل کریں'),
+                          onTap: () async {
+                            Navigator.pop(sheet);
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: d,
+                              firstDate: addDays(today, -180).isBefore(d) ? addDays(today, -180) : d,
+                              lastDate: today,
+                              helpText: t(l, 'First day of the period', 'پیریڈ کا پہلا دن'),
+                            );
+                            if (picked == null || !context.mounted) return;
+                            await runLog(context, store.movePeriodStart(d, picked), t(l, 'Start date changed.', 'شروع کی تاریخ بدل گئی۔'));
+                          },
+                        ),
+                      if (isStart)
+                        action(
+                          key: const Key('day_remove'),
+                          icon: Icons.delete_outline_rounded,
+                          title: t(l, 'Remove this period', 'یہ پیریڈ ہٹائیں'),
+                          subtitle: t(l, 'You can undo this straight after', 'آپ فوراً بعد اسے واپس کر سکتی ہیں'),
+                          danger: true,
+                          onTap: () async {
+                            Navigator.pop(sheet);
+                            final messenger = ScaffoldMessenger.of(context);
+                            final removed = await store.removePeriod(d);
+                            if (removed == null) return;
+                            // Removing the wrong period is easy to do and changes every prediction: offer to put it back.
+                            messenger.showSnackBar(SnackBar(
+                              key: const Key('period_removed'),
+                              content: Text(t(l, 'Period of ${fmtDay(d)} removed.', '${fmtDay(d, language: 'ur')} کا پیریڈ ہٹا دیا گیا۔')),
+                              duration: const Duration(seconds: 8),
+                              behavior: SnackBarBehavior.floating,
+                              action: SnackBarAction(label: t(l, 'Undo', 'واپس کریں'), onPressed: () => store.restorePeriod(removed)),
+                            ));
+                          },
+                        ),
+                      if (d.isAfter(today))
+                        Container(
+                          margin: const EdgeInsets.only(top: 10),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(16)),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.schedule_rounded, size: 20, color: Color(0xFF94A3B8)),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(t(l, 'You can log a period once it has started.', 'پیریڈ شروع ہونے کے بعد ہی درج کیا جا سکتا ہے۔'),
+                                    style: _t(13, c: const Color(0xFF64748B), h: 1.35)),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 14),
-            if (!d.isAfter(today))
-              ListTile(
-                key: const Key('day_log_start'),
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: const BoxDecoration(color: Color(0xFFFFE4EC), shape: BoxShape.circle),
-                  child: const Icon(Icons.water_drop_rounded, color: Color(0xFFE11D48), size: 20),
-                ),
-                title: Text(t(l, 'My period started this day', 'میرا پیریڈ اس دن شروع ہوا'), style: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600)),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  runLog(context, store.logPeriodStart(d), t(l, 'Period start saved.', 'پیریڈ کا آغاز محفوظ ہو گیا۔'));
-                },
-              ),
-            if (canEnd)
-              ListTile(
-                key: const Key('day_log_end'),
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: const BoxDecoration(color: Color(0xFFFFE4EC), shape: BoxShape.circle),
-                  child: const Icon(Icons.check_circle_outline_rounded, color: Color(0xFFE11D48), size: 20),
-                ),
-                title: Text(t(l, 'My period ended this day', 'میرا پیریڈ اس دن ختم ہوا'), style: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600)),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  runLog(context, store.logPeriodEnd(d), t(l, 'Period end saved.', 'پیریڈ کا اختتام محفوظ ہو گیا۔'));
-                },
-              ),
-            if (isStart)
-              ListTile(
-                key: const Key('day_edit_start'),
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: const BoxDecoration(color: Color(0xFFFFE4EC), shape: BoxShape.circle),
-                  child: const Icon(Icons.edit_calendar_rounded, color: Color(0xFFE11D48), size: 20),
-                ),
-                title: Text(t(l, 'Change the start date', 'شروع ہونے کی تاریخ بدلیں'), style: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600)),
-                onTap: () async {
-                  Navigator.pop(sheet);
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: d,
-                    firstDate: addDays(today, -180).isBefore(d) ? addDays(today, -180) : d,
-                    lastDate: today,
-                    helpText: t(l, 'First day of the period', 'پیریڈ کا پہلا دن'),
-                  );
-                  if (picked == null || !context.mounted) return;
-                  await runLog(context, store.movePeriodStart(d, picked), t(l, 'Start date changed.', 'شروع کی تاریخ بدل گئی۔'));
-                },
-              ),
-            if (isStart)
-              ListTile(
-                key: const Key('day_remove'),
-                contentPadding: EdgeInsets.zero,
-                leading: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: const BoxDecoration(color: Color(0xFFFFF1F4), shape: BoxShape.circle),
-                  child: const Icon(Icons.delete_outline_rounded, color: Color(0xFF9E1B46), size: 20),
-                ),
-                title: Text(t(l, 'Remove this period', 'یہ پیریڈ ہٹائیں'), style: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w600, color: Color(0xFF9E1B46))),
-                onTap: () async {
-                  Navigator.pop(sheet);
-                  final messenger = ScaffoldMessenger.of(context);
-                  final removed = await store.removePeriod(d);
-                  if (removed == null) return;
-                  // Removing the wrong period is easy to do and changes every prediction: offer to put it back.
-                  messenger.showSnackBar(SnackBar(
-                    key: const Key('period_removed'),
-                    content: Text(t(l, 'Period of ${fmtDay(d)} removed.', '${fmtDay(d, language: 'ur')} کا پیریڈ ہٹا دیا گیا۔')),
-                    duration: const Duration(seconds: 8),
-                    behavior: SnackBarBehavior.floating,
-                    action: SnackBarAction(label: t(l, 'Undo', 'واپس کریں'), onPressed: () => store.restorePeriod(removed)),
-                  ));
-                },
-              ),
-            if (d.isAfter(today))
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8.0),
-                child: Text(t(l, 'You can log a period once it has started.', 'پیریڈ شروع ہونے کے بعد ہی درج کیا جا سکتا ہے۔'), style: _t(13, c: const Color(0xFF64748B))),
-              ),
-          ],
+          ),
         ),
       ),
     ),
