@@ -335,6 +335,9 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
   ]));
   c.push(PB());
 
+  // ===== tested in the app
+  require('./section_b_demo.js')(c, { P, H1, H2, B, N, PB, table, gap, box, qa });
+
   // ===== cheat sheet
   c.push(H1('Quick revision sheet'));
   c.push(table(['Fact', 'Value'], [
@@ -351,6 +354,8 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
     ['PDF', 'pdf + printing packages, on the phone; English; Urdu letters not printable yet'],
     ['QR', 'JSON → zlib → base64url after the # of femora.web.app; never uploaded; about 1,700 characters max'],
     ['Reminders', 'Local notifications: period, fertile window, ovulation, daily log, medicines, self-exam'],
+    ['Calendar rules', 'Predictions pause when late; past months show only logged periods; colours from today onwards'],
+    ['Learning demo', 'Add 24-day cycles: 29 → 27 → 26 → 25 days; ovulation 17 → 15 → 14 → 13 Dec'],
     ['Biggest open items', 'Clinical validation of heuristics, Urdu in PDF and cards, private lock-screen notifications'],
   ], [3000, 6638]));
 };
