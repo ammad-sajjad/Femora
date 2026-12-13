@@ -1,7 +1,7 @@
 // Part B: what live testing on 13 Dec 2026 showed, the calendar explained, and the learning demo.
 module.exports = function build(c, { P, H1, H2, B, N, PB, table, gap, box, qa }) {
   c.push(H1('Tested in the app: the calendar, the dashboard and the learning demo'));
-  c.push(P('This section records what we checked on the emulator on 13 December 2026, how to read each colour on the calendar and Home screen, and a live demo that proves the cycle prediction learns from her own cycles. (PDF report, heart rate and reminders are still to be tested on the device.)'));
+  c.push(P('This section records what we checked on the emulator on 13 December 2026, how to read each colour on the calendar and Home screen, and a live demo that proves the cycle prediction learns from her own cycles. (The fixes made after this testing are listed in the "Problems and fixes" section.)'));
 
   c.push(H2('T.1 A month in Femora, from her side'));
   [
@@ -69,8 +69,8 @@ module.exports = function build(c, { P, H1, H2, B, N, PB, table, gap, box, qa })
   c.push(H2('T.6 What testing found and fixed'));
   c.push(table(['Found', 'Status'], [
     ['Home result "High · ..." was cut off by the Elevated badge', 'FIXED: the badge moved beside "PCOS risk"; the line now reads "High · 60%"'],
-    ['If she never logs the end of a period, Home says "Period day 13" for up to 14 days (while also showing "Ovulation window")', 'Logging the end date fixes it. Planned: assume the period ended after about 10 days'],
-    ['Removing the wrong period in "Your cycles" makes the app treat her as late (no predictions)', 'Correct behaviour; add the period back with "It started on another day"'],
+    ['If she never logs the end of a period, Home says "Period day 13" for up to 14 days (while also showing "Ovulation window")', 'FIXED: a period with no end logged is treated as over after 10 days'],
+    ['Removing the wrong period in "Your cycles" makes the app treat her as late (no predictions)', 'Correct behaviour. FIXED: an Undo button now appears for 8 seconds after removing a period'],
     ['PCOS on Home is the result of the PCOS questionnaire, not of the calendar', 'Correct; the new "Has a doctor confirmed PCOS?" question is on the PCOS result screen'],
     ['Privacy message appeared once after sign-in, with both switches on', 'Working as designed'],
   ], [5200, 4438]));
@@ -79,7 +79,7 @@ module.exports = function build(c, { P, H1, H2, B, N, PB, table, gap, box, qa })
   c.push(...qa([
     ['Why does the calendar go blank when her period is late?', 'On purpose. Once a period is overdue, any prediction is likely to be wrong and could hide a pregnancy, so Femora stops predicting, shows a gentle late-period note, and starts again when she logs the next period.'],
     ['Why does November show no ovulation day?', 'Past months show only what she logged, so her history stays factual. Predictions are for today and the future, when they are useful.'],
-    ['Home says the fertile window is 8 to 14 December but the calendar only colours 13 and 14. Which is right?', 'Both. Home states the whole window; the calendar colours only the days that have not passed yet.'],
+    ['Home says the fertile window is 8 to 14 December but the calendar only colours 13 and 14. Which is right?', 'Both. Home states the whole window. The calendar now also shows the days of this window that have passed, in faded green, so the two match.'],
     ['Is the fertile window the same for every woman?', 'Only in the first month, when there is no history. After that it moves with her own cycle length: earlier for short cycles, later for long ones. It is always 7 days long.'],
     ['Can ovulation come early in one month?', 'Yes. The follicular phase varies most. Femora predicts from dates only, so it corrects the following month. Detecting it as it happens needs LH test strips or temperature; logging those is future work. The heart-rate rise after ovulation partly helps.'],
     ['Does ending her period later change her ovulation date?', 'No. Ovulation is counted 13 days back from the predicted next period; the end date only teaches her period length.'],
