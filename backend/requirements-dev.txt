@@ -1,0 +1,5 @@
+# Test-only dependencies. Install on top of requirements.txt to run `pytest backend/tests`:
+#   uv pip install --python backend/.venv/Scripts/python.exe -r backend/requirements-dev.txt
+# Kept out of requirements.txt so they are not shipped to the Docker host.
+pytest
+mongomock  # in-memory MongoDB for backend/tests/test_user_data.py

@@ -1,4 +1,6 @@
-# Femora: handoff notes (state on 29 September 2026)
+# Femora: handoff notes (state on 29 September 2026; setup section and the signing warning updated 13 December 2026)
+
+> **13 Dec 2026:** an autonomous testing and fixing run happened overnight. Everything it found, fixed and deliberately left alone is in **TESTING_PROGRESS.md** — read that alongside this file. Nothing from that run is committed; it is all sitting in the working tree for review.
 
 Read this first when continuing on another PC (or in a new session: say "read HANDOFF.md and continue").
 The earlier chat transcript lives only on the home PC, so this file carries the context.
@@ -32,11 +34,38 @@ Flutter women's-health app (FYP, Air University Islamabad; team Arshia Naseer, A
 Not built: pregnancy care (6.5) and its reminders (moved to FYP III).
 
 ## Set up on a new PC
+*(Rewritten 13 December 2026. The old version said `backend/.env` was committed — it is **not**: `.gitignore:63`
+ignores it, so a pull brings nothing and the server starts with no keys at all. See TESTING_PROGRESS.md.)*
+
 1. `git pull`. Models are in git (`backend/models/`).
-2. Backend: `python -m venv backend/.venv`, install `backend/requirements.txt`, `backend/.env` (with the Gemini free-tier key) is committed on purpose at the owner's request, so a pull brings it. If Google has disabled that key, copy `backend/.env.example` to `backend/.env` and put a new key on the `GEMINI_API_KEY=` line; the key was also pasted in chat, so revoke it for anything beyond a demo. Run `backend/.venv/Scripts/uvicorn app:app --app-dir backend --host 0.0.0.0 --port 8000`. `GET /health` should show `"companion": true`.
-3. App: Flutter 3.47.5 stable. `flutter pub get`, `flutter test` (all 400 of 400 pass), `flutter analyze` (no errors or warnings). Backend tests: `backend/.venv/Scripts/python -m pytest backend/tests` (174 pass).
-4. Phone demo: `scripts\start_demo.ps1` or run `cloudflared tunnel --url http://127.0.0.1:8000`. Paste the printed address into the app's Server address dialog.
-5. APK: `flutter build apk --release --split-per-abi` (produces `app-arm64-v8a-release.apk` at 26.3 MB).
+2. **Backend.** `uv venv backend/.venv --python 3.12`, then
+   `uv pip install --python backend/.venv/Scripts/python.exe -r backend/requirements.txt`.
+   Copy `backend/.env.example` to `backend/.env` and fill it in — every variable the code reads is documented
+   there now (Gemini, Firebase service account, Brevo + webhook secret, `FEMORA_DATA_KEY`, `MONGODB_URI`).
+   Run `backend/.venv/Scripts/python -m uvicorn app:app --app-dir backend --host 0.0.0.0 --port 8000`.
+   `GET /health` should show `"companion": true` **and** `"database": "connected"`.
+3. **App.** Flutter 3.50.2 stable. `flutter pub get`, `flutter test` (**454 pass**), `flutter analyze`
+   (no errors or warnings; 262 *info* are Flutter 3.50 deprecating `package:flutter/material.dart`).
+4. **Backend tests.** They need `backend/requirements-dev.txt` too (`pytest`, `mongomock`) — without it the
+   suite cannot even be collected. `backend/.venv/Scripts/python -m pytest backend/tests` (**251 pass**).
+5. **Android SDK platform 35 is required**, not just 36: `flutter_timezone` compiles against it, and without
+   it the release build fails ~12 minutes in with "Failed to find target with hash string 'android-35'".
+   Install with `sdkmanager --install "platforms;android-35"`. `flutter doctor` reports all-green without it.
+6. **Phone over USB** needs no tunnel: `adb reverse tcp:8000 tcp:8000`, then set the Server address to
+   `http://localhost:8000`. `scripts\start_demo.ps1` / cloudflared is only for a phone not plugged in.
+7. **Kaggle CLI**: `kaggle` 2.2.5 imports `six` without declaring it and crashes on every command until you
+   `uv pip install six`. Authenticate with `kaggle auth login`, or put the token in `~/.kaggle/access_token`.
+8. APK: `flutter build apk --release --split-per-abi` (arm64 ≈ 26.4 MB). **Read the signing warning below.**
+
+## ⚠ The release APK is signed with the debug key
+`android/app/build.gradle.kts` still has Flutter's scaffold `signingConfig = signingConfigs.getByName("debug")`
+under `buildTypes { release { … } }`. Consequences, all confirmed on 13 Dec: **AVG AntiVirus flags Femora as
+"Suspicious app found" and tells the user to uninstall it**; Google Play would reject the APK; builds from
+different machines cannot upgrade each other (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`); and this is the real
+reason Google sign-in has had to be re-fixed per build machine (commit `ce07252`). This machine's debug
+certificate was generated on 13 Dec at 00:55 with SHA-1
+`23:74:57:F1:7F:C0:B8:B6:9B:33:4D:6F:96:A0:13:94:89:7E:09:55` — unless that is registered in Firebase,
+Google sign-in will not work in any APK built here. Fix instructions are in TESTING_PROGRESS.md.
 
 ## Latest APK
 `femora-release-arm64.apk` in this folder (build 8, 29 Sep 2026, 26.3 MB, arm64-v8a; a copy is also on the Desktop). It includes the complete UI system overhaul, official Femora logo icon, and all 12 design screens. Package is `pk.edu.au.femora`. Older fat APKs (72 MB) are superseded by this split build.

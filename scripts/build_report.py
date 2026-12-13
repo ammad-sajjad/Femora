@@ -537,7 +537,15 @@ bullets([
     "Trained on 541 women from one region; not validated on Pakistani women.",
     "Self-reported symptoms are noisy and the model sees no blood tests, so it flags risk but cannot diagnose PCOS.",
     "The hold-out accuracy rests on 109 women; cross-validated accuracy is about 80%.",
+    "**The dataset has no true cycle length.** The column named Cycle length (days) is bleeding duration (range 0–12 days, median 5). The only other cycle field is the binary regular/irregular flag. The model therefore cannot tell a 32-day cycle from a 60-day one. Femora's own cycle log already stores real cycle lengths, so a later model can use the feature this dataset lacks.",
 ])
+H2("5.7 Sensitivity check (13 December 2026) — the deployed model was kept")
+para("The committed model was reproduced on the same 109-woman split (seed 42, SMOTE inside each fold). Accuracy, recall, precision and F1 match the saved metadata. "
+     "Test accuracy (84.4%) is at least as high as 5-fold cross-validation (79.8% ± 4.8%), so the model is not overfit. It was not retrained.")
+para("Fast food is one of the strongest features, and women who report it have a much higher recorded PCOS rate in this dataset. That pattern may be how the hospitals recorded the cases rather than a cause. "
+     "Retraining the same XGBoost without fast food moves cross-validated accuracy from 79.8% to 81.9% and recall from 74.6% to 79.1%, both inside one standard deviation, while the quoted hold-out accuracy falls from 84.4% to 82.6%. "
+     "Logistic regression and a random forest were compared on the same split; none of the differences is large enough to replace the deployed model, which the scope names and which can explain each answer. "
+     "Regular exercise is constrained so it can only lower risk. In this dataset women who exercise have a higher recorded PCOS rate, so the constraint correctly flattens that lever and the app shows \"no change\" rather than a false improvement.")
 
 # ================================================================== 6 ULTRASOUND
 H1("6. Breast ultrasound classifier (component A)")
