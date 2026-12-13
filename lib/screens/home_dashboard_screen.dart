@@ -955,7 +955,7 @@ class HomeDashboardScreen extends StatelessWidget {
       iconColor: const Color(0xFFE11D48),
       title: t(language, 'Morning heart check', 'صبح کی دھڑکن کا چیک'),
       subtitle: last == null
-          ? t(language, 'Measure pulse & HRV variability with camera fingertip test', 'کیمرے پر انگلی رکھ کر اپنی نبض ناپیں')
+          ? t(language, 'Measure your pulse with a fingertip over the camera', 'کیمرے پر انگلی رکھ کر اپنی نبض ناپیں')
           : t(language, 'Last: ${last.bpm} bpm, ${HealthStore.ago(last.date, store.now())}',
               'آخری: ${last.bpm}، ${HealthStore.ago(last.date, store.now(), language: 'ur')}'),
       screen: const HeartRateScreen(),

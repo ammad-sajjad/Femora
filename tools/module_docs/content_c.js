@@ -39,15 +39,15 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
   [
     '**Period buttons** at the top: "My period started today" / "It started on another day" (up to 6 months back), and while a period is on: "My period ended today" / "It ended on another day".',
     '**Month calendar** with arrows to move between months, a "Day N" badge, and a legend: Period (dark red), Expected (pink outline), Fertile (light green), Ovulation (dark green). Today has a ring.',
-    '**Daily log** for any day: symptoms (cramps, bloating, headache, fatigue, acne, backache, breast tenderness, nausea, hair loss, excess hair), mood (great, good, okay, low, bad), sleep hours (0 to 14 in half hours), stress (1 to 5), energy (1 to 5) and free-text notes. Also reachable as Quick Log on Home.',
-    '**"Your cycles"**: each period with its cycle length and period length ("24-day cycle · period 5 days", or "current cycle · ongoing"), plus average length and regularity. Tap a period to remove it.',
+    '**Daily log** for any day: symptoms (cramps, bloating, headache, fatigue, acne, backache, breast tenderness, nausea, hair loss, excess hair), flow (spotting, light, medium, heavy), mood (great, good, okay, low, bad), sleep hours (0 to 14 in half hours), stress (1 to 5), energy (1 to 5) and free-text notes. Also reachable as Quick Log on Home.',
+    '**"Your cycles"**: each period with its cycle length and period length ("24-day cycle · period 5 days", or "current cycle · ongoing"), plus average length and regularity. Tap a period to change its start date or remove it (with Undo).',
     '**"Worth knowing" cards**: warnings worked out from her history (see 11.3).',
   ].forEach((t) => c.push(B(t)));
 
   c.push(H2('11.2 How it works (what it is made of)'));
   [
     '**Screens and widgets**: Flutter (Dart). The calendar grid, coloured day circles and legend are our own widgets, not a calendar package, so they match the app design and can show four kinds of day.',
-    '**Data model**: each period is a PeriodEntry (start date, optional end date). Each daily log is a SymptomLog (date, symptoms, mood, sleep, stress, energy, notes). Up to 48 periods (4 years) and 365 daily logs are kept.',
+    '**Data model**: each period is a PeriodEntry (start date, optional end date). Each daily log is a SymptomLog (date, symptoms, flow, mood, sleep, stress, energy, notes). Up to 48 periods (4 years) and 365 daily logs are kept.',
     '**Storage**: HealthStore saves everything on the phone, encrypted with AES-256-GCM (key in the Android Keystore), per account. With "Back up my data" on, an encrypted copy goes to MongoDB a few seconds after each change.',
     '**Checks when logging**: no future dates; two period starts must be at least 15 days apart ("A period was already logged on …"); an end date must be within 15 days of its start and before the next period. Gaps over 60 days are treated as a missed log and not used for averages.',
     '**After every change** the prediction is recalculated (Module 12), and the Home screen, reminders and report update automatically.',
@@ -85,10 +85,10 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
 
   c.push(H2('11.7 Known limitations'));
   c.push(table(['Issue', 'Plan'], [
-    ['If she never logs the end of a period, the app treats it as ongoing for up to 14 days ("Period day 13" on Home while also in the ovulation window).', 'Assume it ended after about 10 days; log the end date in demos'],
-    ['No flow (light, medium, heavy) field yet; heavy bleeding matters for anaemia.', 'Add a flow level to the daily log'],
-    ['No editing of a period start; she removes it and adds it again.', 'Add edit'],
-    ['Warnings and reminder text are English-only, pending Urdu review.', 'Native speaker review'],
+    ['If she never logs the end of a period, it counts as ongoing for 10 days at most (it was 14 before the 13 December fixes).', 'Fixed; logging the end date still gives the most accurate period length'],
+    ['Flow is self-judged (spotting to heavy); no pad or cup count.', 'Enough to flag heavy bleeding; a count can be added later'],
+    ['Only the start date can be changed in place; an end date is changed with "It ended on another day".', 'Fine for now'],
+    ['Warnings are now in Urdu too; the insight cards and reminder text are still English-only, pending Urdu review.', 'Native speaker review'],
     ['Self-reported data: forgetting to log makes cycles look longer.', 'Gaps over 60 days are ignored; reminders help'],
   ], [5600, 4038]));
 
@@ -96,7 +96,7 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
   c.push(...qa([
     ['What does she have to enter?', 'Only the start date of each period. The end date and daily logs are optional but make the predictions and insights better.'],
     ['Where is the cycle data stored?', 'On her phone, encrypted with AES-256-GCM, per account. With backup on, an encrypted copy is kept in MongoDB without her name.'],
-    ['What if she logs a period twice by mistake?', 'Starts less than 15 days apart are refused with a clear message, and she can remove any period from "Your cycles".'],
+    ['What if she logs a period twice by mistake?', 'Starts less than 15 days apart are refused with a clear message, and she can change the start of any period or remove it from "Your cycles" (with Undo).'],
     ['What if she forgets to log a period for months?', 'A gap over 60 days is treated as a missed log, not a real cycle, so it does not spoil her average. After 90 days the app suggests seeing a doctor if she is not pregnant.'],
     ['How do you decide a cycle is irregular?', 'When her recent cycles vary by more than 7 days, the usual clinical definition. Single cycles under 21 or over 35 days are also pointed out.'],
     ['Why these symptoms?', 'They are the common menstrual and hormonal symptoms, including the PCOS signs (acne, hair loss, excess hair), so hormone insights can find patterns.'],
@@ -211,11 +211,14 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
   ]));
   c.push(PB());
 
+  // ===== problems and fixes
+  require('./section_fixes.js').partC(c, { P, H1, H2, B, PB, table, gap, qa });
+
   // ===== cheat sheet
   c.push(H1('Quick revision sheet'));
   c.push(table(['Fact', 'Value'], [
     ['Required input', 'Period start date only'],
-    ['Daily log', '10 symptoms, mood (5 levels), sleep, stress 1-5, energy 1-5, notes'],
+    ['Daily log', '10 symptoms, flow (4 levels), mood (5 levels), sleep, stress 1-5, energy 1-5, notes'],
     ['Storage', 'On the phone (AES-256-GCM, Android Keystore) + encrypted MongoDB backup; 48 periods, 365 logs'],
     ['Logging checks', 'No future dates; starts at least 15 days apart; gaps over 60 days ignored'],
     ['Warnings', 'Late; over 90 days; cycle under 21 or over 35; variation over 7 days; period over 7 days'],
@@ -226,6 +229,11 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
     ['Versus', 'Random Forest 2.33; plain average 2.29; population 2.95; ovulation "day 14" 69% vs ours 84%'],
     ['Demo', '24-day cycles: 29 → 27 → 26 → 25 days'],
     ['Not for', 'Contraception, pregnancy, breastfeeding, menopause, hormonal contraception'],
-    ['Open items', 'Forgotten period end (10-day rule), flow field, edit a period, Urdu warnings'],
+    ['Fixed 13 Dec', '10-day rule, flow level, change a start date, Undo after remove, Urdu warnings'],
+    ['Open items', 'LH/temperature logging, pregnancy and other modes, under-18 consent'],
   ], [3000, 6638]));
+  c.push(PB());
+
+  // ===== plain-language summary of the prediction model (added by hand in Word, kept word for word)
+  require('./section_c_simple.js')(c, { P, H1, H2, B, N });
 };

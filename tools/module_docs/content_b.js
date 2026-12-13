@@ -176,7 +176,7 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
   c.push(P('It answers the question every user and panel member asks: **"how accurate is it for me?"** It is honest: if the predictions are poor for her (e.g. very irregular cycles), the dashboard shows it. Alternative: only quoting the research accuracy (80% within 3 days) would hide how it performs for an individual. **Cost: none** (on the phone).'));
   c.push(H2('6.4 Known limitations'));
   [
-    'Needs 3 completed cycles, so a new user sees nothing here for about three months.',
+    'Her own accuracy needs 3 completed cycles. Until then the card shows the accuracy measured in the research data (80% within 3 days; 67% on day one, 83% after 6 cycles), clearly labelled as the study figure.',
     'Depends on her logging period start dates accurately.',
     'Charts and flags are English-only, pending Urdu review.',
   ].forEach((t) => c.push(B(t)));
@@ -192,14 +192,16 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
   // ===== MODULE 7
   c.push(H1('Module 7: Heart rate (camera)'));
   c.push(H2('7.1 What it is'));
-  c.push(P('A "morning heart check": she places her fingertip over the phone\'s rear camera with the flash on for about 25 seconds, and the app measures her pulse. Morning resting readings are linked to her cycle.'));
+  c.push(P('A "morning heart check": she places her fingertip over the phone\'s rear camera with the flash on for about 20 to 30 seconds, and the app measures her pulse. A small live camera picture shows whether the lens is covered, and a flashlight switch turns the flash on by hand if it did not come on. Morning resting readings are linked to her cycle.'));
   c.push(H2('7.2 How it works (photoplethysmography, PPG)'));
   [
     'Each heartbeat pushes a little more blood into the fingertip, which absorbs more light. With the flash shining through the finger, the **red level of the camera image rises and falls with the pulse**.',
     'Each frame is reduced to the average red and green of its centre (sampling every 4th pixel, for speed).',
     'The app checks the finger covers the lens: the frame must be strongly red with little green; otherwise it asks her to adjust.',
-    'Signal processing: the slow drift is removed (a 1-second moving average subtracted), the wave is smoothed, and peaks are found with a minimum gap of 0.33 s (so at most 180 bpm).',
-    'The rate comes from the **median** beat-to-beat interval, which ignores an odd missed or extra beat. Accepted range 40 to 180 bpm; at least 10 seconds of clean signal; intervals must be consistent, otherwise she is asked to try again.',
+    'The frames are **resampled to an even 30 per second** (phones deliver frames unevenly and drop some) and read in **overlapping 10-second windows**, a new one every 2.5 s.',
+    'In each window the rate is found **in two independent ways**: (1) beat by beat: the slow drift is removed, the wave smoothed, peaks found no closer than 0.33 s, and the rate taken from the **median** interval; (2) by frequency: a zero-phase **band-pass filter (0.6 to 3.3 Hz, 36 to 200 a minute)** and the strongest frequency (checking it is not the second harmonic of a slower beat).',
+    'A window counts only if **both answers agree within 8%**, the frequency stands out clearly, and the pulse strength is steady and within what a real pulse can be (movement makes it jump). The windows that count must agree with each other; their median is the result.',
+    '**Nothing is lost when the finger slips**: only time with the finger in place counts, the clock pauses, and the windows around the slip are skipped. The check ends as soon as the reading is confirmed (at least 20 s), or keeps going up to 45 s. If the app goes to the background the camera is released and the measurement continues on return.',
     'Result shown with context: about 60 to 100 bpm is the usual adult resting range.',
     '**Cycle link**: resting heart rate usually rises by a few beats after ovulation. With at least 3 resting readings before and after ovulation, a rise of 1.5 bpm or more supports that ovulation happened.',
     '**Gentle anaemia hint**: if her last three resting readings are at least 10 bpm above her usual level (needs 7+ readings), and she recently logged tiredness or had a period longer than 7 days, the app suggests checking haemoglobin.',
@@ -207,13 +209,15 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
   c.push(H2('7.3 Why, alternatives and cost'));
   c.push(table(['Choice', 'Why', 'Alternative and why not'], [
     ['Phone camera PPG', 'Every smartphone has a camera and flash; no device to buy; works offline.', 'Smartwatch or pulse oximeter: more accurate, but costs money most users in Pakistan will not spend.'],
-    ['Classic signal processing', 'Explainable, fast on any phone, tested with synthetic signals.', 'A deep-learning PPG model: needs training data and more processing, for little gain at rest.'],
+    ['Classic signal processing, two methods that must agree', 'Explainable, fast (about 6 ms per analysis), validated against ECG on 1,926 real recordings.', 'A deep-learning PPG model: needs training data and more processing, for little gain at rest.'],
     ['Median interval', 'Robust to a missed or extra beat.', 'Counting peaks per minute: one error changes the result a lot.'],
+    ['Refuse rather than guess', 'A wrong number is worse than "please try again".', 'Always showing a number: on a bad recording it would often be wrong.'],
   ], [2300, 3600, 3738]));
   c.push(P('**Cost: none.** Without it, Femora would have no physical measurement at all, and no way to support ovulation detection or the anaemia hint.'));
   c.push(H2('7.4 Known limitations (be honest)'));
   [
-    '**Not a medical device and not clinically validated against an ECG or oximeter.** Present it as a wellness check.',
+    '**Not a medical device.** Checked against ECG on a public dataset of 1,926 fingertip recordings (BUT PPG, 2 phones, 50 people), not in a clinical study on our users. Present it as a wellness check.',
+    'On a 10-second recording it answers only when the pulse is clear (about half of clean recordings); in the app the longer measurement gives it many windows to work with.',
     'Accuracy depends on finger pressure, movement, cold fingers and lighting.',
     'The ovulation and anaemia rules are heuristics based on known physiology, not validated thresholds.',
     'Needs the camera permission; does not work on phones without a rear flash.',
@@ -221,7 +225,11 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
   c.push(H2('7.5 Panel questions and answers'));
   c.push(...qa([
     ['How can a camera measure heart rate?', 'Blood absorbs light. With the flash shining through her fingertip, each heartbeat makes the image slightly darker red. We track that red signal over time and count the beats. This is called photoplethysmography, the same principle as a pulse oximeter.'],
-    ['How accurate is it?', 'We have not validated it against an ECG, so we present it as a wellness check, not a medical measurement. It rejects readings when the finger is not covering the lens or the beats are inconsistent.'],
+    ['How accurate is it?', 'We checked it against ECG on a public dataset (BUT PPG, PhysioNet: 1,926 fingertip recordings from 50 people on two phones). On recordings with a readable pulse the average error is 1.6 beats a minute, 97% within 5 and 100% within 10. Our first version was 3.2 and 84%. It is still a wellness check, not a medical device.'],
+    ['What if the recording is bad?', 'It says so and asks her to try again instead of guessing. Two independent methods must agree, the pulse strength must be steady, and several 10-second windows must agree. On bad recordings this cut confident wrong answers sharply (from 44% of answers to 23%, almost all on recordings that people could not read either).'],
+    ['What happens if her finger slips?', 'The clock pauses, a message asks her to put it back, and nothing measured so far is lost; only the few seconds around the slip are skipped.'],
+    ['What if the flash does not turn on?', 'The measurement still runs. She sees "the flash is off" and a flashlight switch to turn it on by hand; if the phone refuses, she is told to sit near a bright light.'],
+    ['How do you know the camera is covered?', 'Each frame must be strongly red with little green (light through skin). She also sees a small live camera picture, which should be evenly red.'],
     ['Why use the median interval?', 'If one beat is missed or a false peak appears, the median ignores it, whereas an average would be pulled off.'],
     ['Why link heart rate to the cycle?', 'Research shows resting heart rate rises by a few beats in the luteal phase after ovulation. Seeing that rise supports that ovulation happened, which matters for PCOS, where ovulation may not occur.'],
     ['Is the anaemia hint a diagnosis?', 'No. It is a gentle suggestion to check haemoglobin when her resting rate is clearly above her usual level and she reports tiredness or heavy periods. Anaemia is common among women in Pakistan.'],
@@ -252,14 +260,14 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
   c.push(P('**Cost: none.** Without it, she would have to explain months of data from memory in a short appointment.'));
   c.push(H2('8.4 Known limitations'));
   [
-    '**English only, and Urdu letters cannot be printed**: the built-in PDF fonts cover only Latin text, so any Urdu text (for example a name typed in Urdu) is replaced with "?". Fix: embed an Urdu font in the PDF.',
+    'The report is in English (what doctors read fastest). **Urdu text she typed (for example her name) now prints correctly**: an Urdu font (Noto Naskh Arabic) is embedded and Urdu words are written right to left.',
     'Once shared, the PDF is outside Femora\'s control (as with any document she sends).',
     'Not a medical record; it is self-reported data plus screening results.',
   ].forEach((t) => c.push(B(t)));
   c.push(H2('8.5 Panel questions and answers'));
   c.push(...qa([
     ['Is the report generated on the server?', 'No. It is built on her phone with the pdf package, so her data does not need to leave the phone to create it.'],
-    ['Why is it in English?', 'Clinical notes in Pakistan are written in English, so doctors read English reports fastest. A known limitation is that Urdu text cannot be printed yet; embedding an Urdu font is the fix.'],
+    ['Why is it in English?', 'Clinical notes in Pakistan are written in English, so doctors read English reports fastest. Anything she typed in Urdu, such as her name, still prints correctly in Urdu script.'],
     ['Is this a medical record?', 'No. It is her own logs and Femora\'s screening results, with a clear disclaimer that it does not replace an examination or tests.'],
     ['What if she shares it by mistake?', 'Sharing is always her own action through the phone\'s share sheet; Femora never sends it anywhere by itself.'],
   ]));
@@ -321,9 +329,9 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
   c.push(P('**Cost: none.** Without reminders, users forget to log, which weakens every other module, and forget medicines and self-exams.'));
   c.push(H2('10.4 Known limitations'));
   [
-    '**Privacy on the lock screen**: a notification such as "Period coming up" can be seen by someone else holding her phone. Fix: mark Femora\'s notifications as private, so the lock screen shows only "Femora" without the text.',
+    '**Private on the lock screen** (fixed): the lock screen shows only that Femora has a notification, not its text, so someone holding her phone does not read "Period coming up".',
     'Reminder text is English-only, pending Urdu review.',
-    'Some phone makers stop scheduled notifications to save battery; she may need to allow Femora in battery settings.',
+    'Some phone makers stop scheduled notifications to save battery. The Reminders screen now shows a tip to allow Femora in battery settings.',
   ].forEach((t) => c.push(B(t)));
   c.push(H2('10.5 Panel questions and answers'));
   c.push(...qa([
@@ -331,12 +339,15 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
     ['How do reminders know when her period is coming?', 'They are calculated from the cycle model\'s prediction and recalculated every time she logs a period.'],
     ['What happens if her period is late?', 'Period predictions pause while it is overdue, so she does not get misleading alerts.'],
     ['Does Femora recommend medicines?', 'No. It only reminds her about medicines she enters herself, at the times she chooses.'],
-    ['Could someone else see her reminders?', 'On the lock screen, yes, as with any app\'s notifications. Making Femora\'s notifications private on the lock screen is a small fix on our list.'],
+    ['Could someone else see her reminders?', 'Not on the lock screen: Femora\'s notifications are marked private, so it shows only that there is a notification. Once the phone is unlocked they are visible, as with any app.'],
   ]));
   c.push(PB());
 
   // ===== tested in the app
   require('./section_b_demo.js')(c, { P, H1, H2, B, N, PB, table, gap, box, qa });
+
+  // ===== problems and fixes
+  require('./section_fixes.js').partB(c, { P, H1, H2, B, PB, table, gap, qa });
 
   // ===== cheat sheet
   c.push(H1('Quick revision sheet'));
@@ -348,14 +359,15 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
     ['Trends', '7, 30 or 90 days (30 default); notes after 5 logged days; sleep guideline 7 to 9 hours'],
     ['Prediction analytics', 'Walk-forward replay of her own cycles; needs 3 completed cycles'],
     ['Cycle model accuracy', '80% within 3 days overall (67% day one, 83% after 6+ cycles); MAE 2.25 days; 1,665 cycles, 159 women'],
-    ['Heart rate', 'Camera PPG; 40 to 180 bpm; median interval; min gap 0.33 s; about 25 s measurement'],
+    ['Heart rate', 'Camera PPG; 10-s windows; beat count + band-pass frequency must agree within 8%; 20 to 45 s; 40 to 180 bpm'],
+    ['Heart rate accuracy', 'Against ECG, 1,926 real recordings (BUT PPG): 1.6 bpm average error, 97% within 5 (first version 3.2, 84%)'],
     ['Ovulation support', 'Resting rate at least 1.5 bpm higher after ovulation (3+ readings each side)'],
     ['Anaemia hint', 'Last 3 resting readings at least 10 bpm above usual (7+ readings) plus tiredness or a period over 7 days'],
-    ['PDF', 'pdf + printing packages, on the phone; English; Urdu letters not printable yet'],
+    ['PDF', 'pdf + printing packages, on the phone; English, with Urdu text printed in Noto Naskh'],
     ['QR', 'JSON → zlib → base64url after the # of femora.web.app; never uploaded; about 1,700 characters max'],
     ['Reminders', 'Local notifications: period, fertile window, ovulation, daily log, medicines, self-exam'],
     ['Calendar rules', 'Predictions pause when late; past months show only logged periods; colours from today onwards'],
     ['Learning demo', 'Add 24-day cycles: 29 → 27 → 26 → 25 days; ovulation 17 → 15 → 14 → 13 Dec'],
-    ['Biggest open items', 'Clinical validation of heuristics, Urdu in PDF and cards, private lock-screen notifications'],
+    ['Biggest open items', 'Clinical validation of heuristics, Urdu in the cards, QR PIN, heart rate tested on our own users'],
   ], [3000, 6638]));
 };
