@@ -16,13 +16,20 @@ BASE = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _no_rate_limit(monkeypatch):
+    """These tests sweep hundreds of answers; the limit itself is tested in test_pcos_fixes.py."""
+    monkeypatch.setattr(backend, "PCOS_PER_MINUTE", 10**9)
+    monkeypatch.setattr(backend, "PCOS_PER_DAY", 10**9)
+
+
 def whatif(answers, scenarios):
     return client.post("/predict/pcos/whatif", json={"answers": answers, "scenarios": scenarios})
 
 
 def test_the_normal_prediction_is_unchanged_by_the_refactor():
     r = client.post("/predict/pcos", json=BASE).json()
-    assert r["probability"] == pytest.approx(0.979, abs=0.002)
+    assert r["probability"] == pytest.approx(0.976, abs=0.002)  # model retrained without fast food, 13 Dec 2026
     assert r["risk_level"] == "high"
     assert r["bmi"] == 25.7
     assert [f["label"] for f in r["factors"]][0] == "BMI 25.7"

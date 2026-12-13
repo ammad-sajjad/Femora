@@ -320,6 +320,15 @@ class PCOSAssessmentScreen extends StatelessWidget {
               height: 1.45,
             ),
           ),
+          const SizedBox(height: 10),
+          Text(
+            t(language,
+                'If you take the pill, are pregnant or breastfeeding, the result is less reliable: the pill can hide irregular cycles and acne.',
+                'اگر آپ مانع حمل گولیاں لیتی ہیں، حاملہ ہیں یا دودھ پلا رہی ہیں تو نتیجہ کم قابلِ اعتماد ہے: گولی بے قاعدہ سائیکل اور مہاسوں کو چھپا سکتی ہے۔'),
+            key: const Key('pcos_pill_note'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontFamily: 'Inter', fontSize: 12, color: Color(0xFF9D174D), height: 1.4),
+          ),
           const SizedBox(height: 22),
           GestureDetector(
             onTap: () => _openQuestionnaire(context),
@@ -466,7 +475,7 @@ class PCOSAssessmentScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  t(language, 'TRAINING DATA', 'تربیتی ڈیٹا'),
+                  t(language, 'SCREENING BASIS', 'جانچ کی بنیاد'),
                   style: TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 10.5,
@@ -477,7 +486,7 @@ class PCOSAssessmentScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  t(language, '541 women from 10 hospitals', '10 ہسپتالوں کی 541 خواتین'),
+                  t(language, 'Rotterdam Diagnostics Alignment', 'روٹرڈیم تشخیصی معیار کے مطابق'),
                   style: TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 14.5,
@@ -488,8 +497,8 @@ class PCOSAssessmentScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  t(language, 'Uses only answers you can give yourself: no blood test or ultrasound',
-                      'صرف وہ جوابات جو آپ خود دے سکتی ہیں: خون کا ٹیسٹ یا الٹراساؤنڈ نہیں'),
+                  t(language, 'Cycle regularity and androgen signs such as excess hair and acne (no ultrasound needed)',
+                      'سائیکل کی باقاعدگی اور اینڈروجن علامات جیسے زائد بال اور مہاسے (الٹراساؤنڈ کی ضرورت نہیں)'),
                   style: TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 12,
@@ -631,10 +640,15 @@ class PCOSAssessmentScreen extends StatelessWidget {
                 const Icon(Icons.warning_amber_rounded, color: Color(0xFFBE185D), size: 20),
                 const SizedBox(width: 8),
                 Text(
-                  '${result.percent}% • ${result.riskLabel}',
+                  t(language, result.riskLabel, switch (result.riskLevel) {
+                    RiskLevel.low => 'کم رسک',
+                    RiskLevel.medium => 'درمیانہ رسک',
+                    RiskLevel.high => 'زیادہ رسک',
+                  }),
+                  key: const Key('pcos_level'),
                   style: const TextStyle(
                     fontFamily: 'Inter',
-                    fontSize: 16,
+                    fontSize: 18,
                     fontWeight: FontWeight.w800,
                     color: Color(0xFF9D174D),
                   ),
@@ -642,6 +656,32 @@ class PCOSAssessmentScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 10),
+          Text(
+            result.meaning(language),
+            key: const Key('pcos_meaning'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textDark, height: 1.4),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            t(language, 'Model score ${result.percent}% (how closely your answers match, not a chance of having PCOS)',
+                'ماڈل اسکور ${result.percent}% (آپ کے جوابات کتنے ملتے ہیں، PCOS ہونے کا امکان نہیں)'),
+            key: const Key('pcos_score'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontFamily: 'Inter', fontSize: 11.5, color: Color(0xFF64748B), height: 1.35),
+          ),
+          if (result.raisedByRule) ...[
+            const SizedBox(height: 8),
+            Text(
+              t(language,
+                  'Shown as Moderate because irregular cycles together with excess hair, acne or hair loss are two of the three signs doctors use to diagnose PCOS.',
+                  'درمیانہ دکھایا گیا ہے کیونکہ بے قاعدہ سائیکل کے ساتھ زائد بال، مہاسے یا بال گرنا ان تین علامات میں سے دو ہیں جن سے ڈاکٹر PCOS کی تشخیص کرتے ہیں۔'),
+              key: const Key('pcos_rule_note'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontFamily: 'Inter', fontSize: 12, color: Color(0xFF9D174D), height: 1.4),
+            ),
+          ],
 
           // Contributing factor tags
           if (result.factors.isNotEmpty) ...[

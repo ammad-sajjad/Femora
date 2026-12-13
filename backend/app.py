@@ -81,7 +81,7 @@ class PcosAnswers(BaseModel):
     skin_darkening: bool
     hair_loss: bool
     pimples: bool
-    fast_food: bool
+    fast_food: bool | None = None  # no longer asked or used by the model (removed 13 Dec 2026); accepted from older app versions
     regular_exercise: bool
 
 
@@ -103,6 +103,7 @@ class PcosResult(BaseModel):
     factors: list[Factor]
     guidance: list[Guidance]
     disclaimer: str
+    raised_by_rule: bool = False  # Low raised to Moderate by the Rotterdam two-signs rule
 
 
 # Median waist:hip ratio in the training data, used when the user skips the tape measurement
@@ -141,6 +142,27 @@ def risk_level(p: float) -> str:
     if p < bands["medium"][1]:
         return "medium"
     return "high"
+
+
+def two_signs(a: "PcosAnswers") -> bool:
+    """Irregular cycles plus a sign of excess androgens (excess hair, acne or hair loss): two of the three Rotterdam
+    criteria doctors use. The model gives irregular cycles little weight because of how this dataset recorded them, so
+    this rule makes sure the combination is never shown as Low."""
+    return a.irregular_cycle and (a.hair_growth or a.pimples or a.hair_loss)
+
+
+def final_level(p: float, a: "PcosAnswers") -> tuple[str, bool]:
+    level = risk_level(p)
+    if level == "low" and two_signs(a):
+        return "medium", True
+    return level, False
+
+
+PCOS_PER_MINUTE, PCOS_PER_DAY = 60, 1000  # the What-if slider sends a request per move, so more than chat's 20
+
+
+def pcos_rate(request: Request) -> None:
+    companion.check_rate("pcos:" + companion.client_id(request), PCOS_PER_MINUTE, PCOS_PER_DAY)
 
 
 def pcos_guidance(a: PcosAnswers, bmi: float, level: str) -> list[Guidance]:
@@ -209,7 +231,6 @@ def pcos_values(a: PcosAnswers) -> dict[str, float]:
         "skin_darkening": int(a.skin_darkening),
         "hair_loss": int(a.hair_loss),
         "pimples": int(a.pimples),
-        "fast_food": int(a.fast_food),
         "regular_exercise": int(a.regular_exercise),
     }
 
@@ -220,7 +241,8 @@ def pcos_matrix(values: dict[str, float]) -> "xgb.DMatrix":
 
 
 @app.post("/predict/pcos", response_model=PcosResult)
-def predict_pcos(a: PcosAnswers):
+def predict_pcos(a: PcosAnswers, request: Request):
+    pcos_rate(request)
     values = pcos_values(a)
     bmi = values["bmi"]
     features = pcos_meta["features"]
@@ -234,7 +256,7 @@ def predict_pcos(a: PcosAnswers):
     if bmi >= 25:
         factors.insert(0, Factor(key="bmi", label=f"BMI {bmi:.1f}"))
 
-    level = risk_level(p)
+    level, raised = final_level(p, a)
     return PcosResult(
         probability=round(p, 4),
         risk_level=level,
@@ -242,6 +264,7 @@ def predict_pcos(a: PcosAnswers):
         factors=factors[:3],
         guidance=pcos_guidance(a, bmi, level),
         disclaimer=DISCLAIMER,
+        raised_by_rule=raised,
     )
 
 
@@ -253,7 +276,7 @@ class WhatIfChange(BaseModel):
     weight_kg: float | None = Field(default=None, ge=25, le=200)
     waist_in: float | None = Field(default=None, ge=15, le=70)
     regular_exercise: bool | None = None
-    fast_food: bool | None = None
+    fast_food: bool | None = None  # ignored: no longer in the model
 
 
 class WhatIfRequest(BaseModel):
@@ -283,7 +306,8 @@ WHATIF_NOTE = (
 
 
 @app.post("/predict/pcos/whatif", response_model=WhatIfResult)
-def predict_pcos_whatif(req: WhatIfRequest):
+def predict_pcos_whatif(req: WhatIfRequest, request: Request):
+    pcos_rate(request)
     a = req.answers
     base_p = float(pcos_model.predict(pcos_matrix(pcos_values(a)))[0])
     outcomes = []
@@ -292,13 +316,12 @@ def predict_pcos_whatif(req: WhatIfRequest):
             "weight_kg": sc.weight_kg,
             "waist_in": sc.waist_in,
             "regular_exercise": sc.regular_exercise,
-            "fast_food": sc.fast_food,
         }.items() if v is not None})
         values = pcos_values(changed)
         p = float(pcos_model.predict(pcos_matrix(values))[0])
-        outcomes.append(WhatIfOutcome(label=sc.label, probability=round(p, 4), risk_level=risk_level(p), bmi=round(values["bmi"], 1),
+        outcomes.append(WhatIfOutcome(label=sc.label, probability=round(p, 4), risk_level=final_level(p, changed)[0], bmi=round(values["bmi"], 1),
                                       change_points=round((p - base_p) * 100, 1)))
-    return WhatIfResult(baseline_probability=round(base_p, 4), baseline_risk_level=risk_level(base_p), outcomes=outcomes, note=WHATIF_NOTE)
+    return WhatIfResult(baseline_probability=round(base_p, 4), baseline_risk_level=final_level(base_p, a)[0], outcomes=outcomes, note=WHATIF_NOTE)
 
 
 # ---------------------------------------------------------------- Breast ultrasound (Module A)

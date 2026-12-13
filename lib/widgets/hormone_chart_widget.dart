@@ -81,8 +81,8 @@ class HormoneChartWidget extends StatelessWidget {
           Text(
             isAssessed
                 ? t(language,
-                    'PCOS phenotypes commonly exhibit inverted LH-to-FSH ratios with a flattened follicular surge.',
-                    'PCOS کے نمونے عام طور پر الٹ LH-to-FSH تناسب اور دبی ہوئی لہر ظاہر کرتے ہیں۔')
+                    'The typical pattern in PCOS (textbook shapes, not your measured levels): LH stays high relative to FSH and the mid-cycle surge is flattened.',
+                    'PCOS میں عام نمونہ (نصابی شکلیں، آپ کی ناپی ہوئی سطحیں نہیں): LH، FSH کے مقابلے میں زیادہ رہتا ہے اور درمیانی لہر دبی ہوئی ہوتی ہے۔')
                 : t(language,
                     'How these hormones typically rise and fall in a cycle (textbook shapes, not your measured levels). In PCOS, LH is often high relative to FSH.',
                     'ایک سائیکل میں یہ ہارمون عموماً کیسے بڑھتے اور گھٹتے ہیں (نصابی شکلیں، آپ کی ناپی ہوئی سطحیں نہیں)۔ PCOS میں LH اکثر FSH کے مقابلے میں زیادہ ہوتا ہے۔'),

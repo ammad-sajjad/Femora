@@ -73,7 +73,7 @@ void main() {
     await _show(tester, find.text('علامات'));
     expect(find.text('کیل مہاسے'), findsOneWidget);
     await _show(tester, find.text('طرزِ زندگی'));
-    expect(find.text('کیا آپ اکثر فاسٹ فوڈ کھاتی ہیں؟'), findsOneWidget);
+    expect(find.text('کیا آپ اکثر فاسٹ فوڈ کھاتی ہیں؟'), findsNothing); // removed from the model
     expect(find.text('جی ہاں'), findsWidgets);
     await _show(tester, find.text('میرا رسک معلوم کریں'));
     expect(find.text('میرا رسک معلوم کریں'), findsOneWidget);
@@ -105,7 +105,7 @@ void main() {
     await tester.enterText(find.widgetWithText(TextFormField, 'عمر'), '27');
     await tester.enterText(find.widgetWithText(TextFormField, 'قد'), '155');
     await tester.enterText(find.widgetWithText(TextFormField, 'وزن'), '70');
-    for (final target in [find.text('بے قاعدہ'), find.text('کیل مہاسے'), find.text('جی ہاں').at(0), find.text('نہیں').at(1)]) {
+    for (final target in [find.text('بے قاعدہ'), find.text('کیل مہاسے'), find.text('نہیں').at(0)]) {
       await _show(tester, target);
       await tester.tap(target);
       await tester.pump();
@@ -118,5 +118,7 @@ void main() {
     expect(find.text('رسک جائزہ'), findsOneWidget);
     expect(find.text('دوبارہ جائزہ لیں'), findsOneWidget);
     expect(find.text('قابلِ عمل رہنمائی'), findsOneWidget);
+    expect(find.text('زیادہ رسک'), findsOneWidget); // the level leads, in Urdu
+    expect(find.textContaining('4 میں سے 3'), findsOneWidget);
   });
 }

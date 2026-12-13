@@ -18,3 +18,14 @@ os.environ["MONGODB_URI"] = ""
 for _secret in ("FEMORA_DATA_KEY", "FIREBASE_SERVICE_ACCOUNT", "BREVO_API_KEY", "BREVO_WEBHOOK_SECRET", "GEMINI_API_KEY",
                 "OTP_SENDER_EMAIL", "GOOGLE_PLACES_API_KEY", "WHATSAPP_TOKEN"):
     os.environ[_secret] = ""
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """Every test starts with empty rate limits: the whole suite runs from one test client address."""
+    import companion
+    companion.reset_rate_limits()
+    yield

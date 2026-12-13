@@ -31,7 +31,6 @@ class _PCOSQuestionnaireScreenState extends State<PCOSQuestionnaireScreen> {
     'hair_loss': false,
     'pimples': false,
   };
-  bool? _fastFood;
   bool? _regularExercise;
   bool _showMissingChoices = false;
 
@@ -61,7 +60,6 @@ class _PCOSQuestionnaireScreenState extends State<PCOSQuestionnaireScreen> {
       _symptoms['skin_darkening'] = previous.skinDarkening;
       _symptoms['hair_loss'] = previous.hairLoss;
       _symptoms['pimples'] = previous.pimples;
-      _fastFood = previous.fastFood;
       _regularExercise = previous.regularExercise;
     } else {
       // First time: she already gave these in onboarding ("tell us a little about you"), so do not ask twice.
@@ -83,10 +81,21 @@ class _PCOSQuestionnaireScreenState extends State<PCOSQuestionnaireScreen> {
   }
 
   Future<void> _submit(String language) async {
-    final choicesAnswered = _irregularCycle != null && _fastFood != null && _regularExercise != null;
+    final choicesAnswered = _irregularCycle != null && _regularExercise != null;
     setState(() => _showMissingChoices = !choicesAnswered);
     if (!_formKey.currentState!.validate() || !choicesAnswered) {
       _showSnack(t(language, 'Please answer all required questions.', 'براہِ کرم تمام ضروری سوالات کے جواب دیں۔'));
+      return;
+    }
+    final waist = double.tryParse(_waistController.text);
+    final hip = double.tryParse(_hipController.text);
+    if ((waist == null) != (hip == null)) {
+      _showSnack(t(language, 'Enter both waist and hip, or leave both empty.', 'کمر اور کولہے دونوں درج کریں، یا دونوں خالی چھوڑ دیں۔'));
+      return;
+    }
+    if (waist != null && hip != null && (waist / hip < 0.6 || waist / hip > 1.2)) {
+      _showSnack(t(language, 'Your waist and hip measurements do not look right. Please check them.',
+          'آپ کی کمر اور کولہے کی پیمائش درست نہیں لگتی۔ براہِ کرم دوبارہ چیک کریں۔'));
       return;
     }
 
@@ -94,8 +103,8 @@ class _PCOSQuestionnaireScreenState extends State<PCOSQuestionnaireScreen> {
       age: int.parse(_ageController.text),
       heightCm: double.parse(_heightController.text),
       weightKg: double.parse(_weightController.text),
-      waistIn: double.tryParse(_waistController.text),
-      hipIn: double.tryParse(_hipController.text),
+      waistIn: waist,
+      hipIn: hip,
       irregularCycle: _irregularCycle!,
       periodDays: _periodDays,
       weightGain: _symptoms['weight_gain']!,
@@ -103,7 +112,6 @@ class _PCOSQuestionnaireScreenState extends State<PCOSQuestionnaireScreen> {
       skinDarkening: _symptoms['skin_darkening']!,
       hairLoss: _symptoms['hair_loss']!,
       pimples: _symptoms['pimples']!,
-      fastFood: _fastFood!,
       regularExercise: _regularExercise!,
     );
 
@@ -169,11 +177,17 @@ class _PCOSQuestionnaireScreenState extends State<PCOSQuestionnaireScreen> {
                     Expanded(child: NumberField(controller: _heightController, label: t(language, 'Height', 'قد'), unit: t(language, 'cm', 'سینٹی میٹر'), min: 120, max: 210)),
                   ],
                 ),
+                const SizedBox(height: 6),
+                QuestionHint(
+                  t(language, 'Age is not used in the score (the study only included adult women); it is kept for your report.',
+                      'عمر اسکور میں شامل نہیں (مطالعے میں صرف بالغ خواتین تھیں)؛ یہ آپ کی رپورٹ کے لیے رکھی جاتی ہے۔'),
+                  key: const Key('pcos_age_hint'),
+                ),
                 const SizedBox(height: 12),
                 NumberField(controller: _weightController, label: t(language, 'Weight', 'وزن'), unit: t(language, 'kg', 'کلوگرام'), min: 25, max: 200),
                 const SizedBox(height: 16),
                 Text(
-                  t(language, 'Optional — improves accuracy', 'اختیاری — درستگی بہتر بناتا ہے'),
+                  t(language, 'Optional, enter both or neither', 'اختیاری، دونوں درج کریں یا کوئی نہیں'),
                   style: const TextStyle(fontFamily: 'Inter', fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textLight),
                 ),
                 const SizedBox(height: 8),
@@ -237,14 +251,6 @@ class _PCOSQuestionnaireScreenState extends State<PCOSQuestionnaireScreen> {
               icon: Icons.self_improvement_rounded,
               title: t(language, 'Lifestyle', 'طرزِ زندگی'),
               children: [
-                QuestionLabel(t(language, 'Do you eat fast food often?', 'کیا آپ اکثر فاسٹ فوڈ کھاتی ہیں؟'), missing: _showMissingChoices && _fastFood == null),
-                const SizedBox(height: 10),
-                ChoiceRow(
-                  options: tList(language, const ['Yes', 'No'], const ['جی ہاں', 'نہیں']),
-                  selectedIndex: _fastFood == null ? null : (_fastFood! ? 0 : 1),
-                  onSelected: (i) => setState(() => _fastFood = i == 0),
-                ),
-                const SizedBox(height: 18),
                 QuestionLabel(t(language, 'Do you exercise regularly?', 'کیا آپ باقاعدگی سے ورزش کرتی ہیں؟'), missing: _showMissingChoices && _regularExercise == null),
                 const SizedBox(height: 10),
                 ChoiceRow(

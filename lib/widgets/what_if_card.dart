@@ -261,20 +261,6 @@ class _WhatIfBody extends StatelessWidget {
                     ),
                   ),
                   const Divider(color: Color(0xFFF3E8EE), height: 14),
-                  Material(
-                    type: MaterialType.transparency,
-                    child: SwitchListTile(
-                      key: const Key('whatif_fastfood'),
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      activeColor: const Color(0xFFBE185D),
-                      title: Text('I eat fast food often', style: _s(13.5, w: FontWeight.w700)),
-                      subtitle: Text('> 3 times per week', style: _s(11.5, c: AppColors.textMuted)),
-                      value: st.fastFood,
-                      onChanged: st.setFastFood,
-                    ),
-                  ),
-                  const Divider(color: Color(0xFFF3E8EE), height: 14),
                   const SizedBox(height: 4),
 
                   // Weight / Body Mass Metric
@@ -330,6 +316,12 @@ class _WhatIfBody extends StatelessWidget {
                       key: const Key('whatif_weight_note'),
                       style: _s(11, c: AppColors.textLight),
                     ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'In this model, weight on its own changes the estimate only a little: symptoms matter most. Losing weight is still good for PCOS.',
+                      key: const Key('whatif_weight_small'),
+                      style: _s(11.5, c: AppColors.textMuted, h: 1.35),
+                    ),
                   ],
                 ],
               ),
@@ -355,7 +347,7 @@ class _WhatIfBody extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  'You already answered yes to exercise and no to fast food, and your BMI is under 25, so there is nothing left in this model to try. Symptoms cannot be changed with a slider; talk to a doctor about them.',
+                  'You already exercise and your BMI is under 25, so there is nothing left in this model to try. Symptoms cannot be changed with a slider; talk to a doctor about them.',
                   key: const Key('whatif_none'),
                   style: _s(12, c: AppColors.textMuted, h: 1.4),
                 ),

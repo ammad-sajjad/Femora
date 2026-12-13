@@ -428,7 +428,9 @@ def client_id(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def check_rate(cid: str) -> None:
+def check_rate(cid: str, per_minute: int | None = None, per_day: int | None = None) -> None:
+    per_minute = PER_MINUTE if per_minute is None else per_minute
+    per_day = PER_DAY if per_day is None else per_day
     now = time.time()
     with _lock:
         q = _hits[cid]
@@ -437,7 +439,7 @@ def check_rate(cid: str) -> None:
         d = _day[cid]
         if now - d[0] > 86400:
             d[0], d[1] = now, 0
-        if len(q) >= PER_MINUTE or d[1] >= PER_DAY:
+        if len(q) >= per_minute or d[1] >= per_day:
             raise HTTPException(429, "You are sending messages too quickly. Please wait a moment and try again.")
         q.append(now)
         d[1] += 1

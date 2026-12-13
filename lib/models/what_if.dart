@@ -12,15 +12,13 @@ class WhatIfScenario {
   final String label;
   final double? weightKg;
   final bool? regularExercise;
-  final bool? fastFood;
 
-  const WhatIfScenario({required this.label, this.weightKg, this.regularExercise, this.fastFood});
+  const WhatIfScenario({required this.label, this.weightKg, this.regularExercise});
 
   Map<String, dynamic> toJson() => {
         'label': label,
         if (weightKg != null) 'weight_kg': weightKg,
         if (regularExercise != null) 'regular_exercise': regularExercise,
-        if (fastFood != null) 'fast_food': fastFood,
       };
 }
 
@@ -84,7 +82,6 @@ class WhatIfPlanner {
   static List<WhatIfScenario> quickWins(PcosAnswers a) {
     final singles = <WhatIfScenario>[];
     if (!a.regularExercise) singles.add(const WhatIfScenario(label: 'Exercise regularly', regularExercise: true));
-    if (a.fastFood) singles.add(const WhatIfScenario(label: 'Eat less fast food', fastFood: false));
 
     WhatIfScenario? lighter(double share, String pct) {
       if (bmi(a.weightKg, a.heightCm) < overweightBmi) return null;
@@ -103,7 +100,6 @@ class WhatIfPlanner {
         label: 'All of these together',
         weightKg: five?.weightKg,
         regularExercise: singles.any((s) => s.regularExercise != null) ? true : null,
-        fastFood: singles.any((s) => s.fastFood != null) ? false : null,
       ));
     }
     return out;
@@ -122,7 +118,6 @@ class WhatIfState extends ChangeNotifier {
 
   double? _weight; // null = as answered
   bool? _exercise;
-  bool? _fastFood;
 
   List<WhatIfScenario> quickScenarios = const [];
   WhatIfResult? quick;
@@ -136,14 +131,12 @@ class WhatIfState extends ChangeNotifier {
 
   double get weightKg => _weight ?? _answers?.weightKg ?? 0;
   bool get exercise => _exercise ?? _answers?.regularExercise ?? false;
-  bool get fastFood => _fastFood ?? _answers?.fastFood ?? false;
 
   bool get hasChanges {
     final a = _answers;
     if (a == null) return false;
     return (_weight != null && (_weight! - a.weightKg).abs() >= 0.05) ||
-        (_exercise != null && _exercise != a.regularExercise) ||
-        (_fastFood != null && _fastFood != a.fastFood);
+        (_exercise != null && _exercise != a.regularExercise);
   }
 
   double get bmi => _answers == null ? 0 : WhatIfPlanner.bmi(weightKg, _answers!.heightCm);
@@ -153,7 +146,7 @@ class WhatIfState extends ChangeNotifier {
     _timer?.cancel();
     _seq++;
     _answers = a;
-    _weight = _exercise = _fastFood = null;
+    _weight = _exercise = null;
     live = null;
     quick = null;
     error = null;
@@ -193,13 +186,8 @@ class WhatIfState extends ChangeNotifier {
     _changed();
   }
 
-  void setFastFood(bool on) {
-    _fastFood = on;
-    _changed();
-  }
-
   void reset() {
-    _weight = _exercise = _fastFood = null;
+    _weight = _exercise = null;
     _changed();
   }
 
@@ -226,7 +214,6 @@ class WhatIfState extends ChangeNotifier {
       label: 'Your changes',
       weightKg: _weight != null && (_weight! - a.weightKg).abs() >= 0.05 ? _weight : null,
       regularExercise: _exercise != null && _exercise != a.regularExercise ? _exercise : null,
-      fastFood: _fastFood != null && _fastFood != a.fastFood ? _fastFood : null,
     );
     try {
       final r = await _api.whatIfPcos(a, [scenario]);

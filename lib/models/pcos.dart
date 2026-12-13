@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../l10n/lang.dart';
 import '../services/api_service.dart';
 import 'insights.dart';
 
@@ -32,7 +33,7 @@ class PcosAnswers {
     required this.skinDarkening,
     required this.hairLoss,
     required this.pimples,
-    required this.fastFood,
+    this.fastFood = false, // no longer asked: removed from the model on 13 Dec 2026 (not a medical sign)
     required this.regularExercise,
   });
 
@@ -49,7 +50,6 @@ class PcosAnswers {
         'skin_darkening': skinDarkening,
         'hair_loss': hairLoss,
         'pimples': pimples,
-        'fast_food': fastFood,
         'regular_exercise': regularExercise,
       };
 }
@@ -61,6 +61,9 @@ class PcosResult {
   final List<RiskFactor> factors;
   final List<Guidance> guidance;
   final String disclaimer;
+  /// True when the server raised a Low score to Moderate because irregular cycles come with excess hair, acne or hair
+  /// loss: two of the three signs doctors use (Rotterdam criteria).
+  final bool raisedByRule;
 
   const PcosResult({
     required this.probability,
@@ -69,6 +72,7 @@ class PcosResult {
     required this.factors,
     required this.guidance,
     required this.disclaimer,
+    this.raisedByRule = false,
   });
 
   factory PcosResult.fromJson(Map<String, dynamic> json) => PcosResult(
@@ -82,6 +86,7 @@ class PcosResult {
             .map((g) => Guidance.fromJson(g as Map<String, dynamic>))
             .toList(),
         disclaimer: json['disclaimer'] as String,
+        raisedByRule: json['raised_by_rule'] as bool? ?? false,
       );
 
   int get percent => (probability * 100).round();
@@ -90,6 +95,16 @@ class PcosResult {
         RiskLevel.low => 'Low Risk',
         RiskLevel.medium => 'Moderate Risk',
         RiskLevel.high => 'High Risk',
+      };
+
+  /// What the level means, from the 109 test women the model never saw (ml/pcos_train.py, risk_band_validation).
+  String meaning(String language) => switch (riskLevel) {
+        RiskLevel.low => t(language, 'About 1 in 10 women with this result in the study had PCOS.',
+            'مطالعے میں اس نتیجے والی تقریباً 10 میں سے 1 خاتون کو PCOS تھا۔'),
+        RiskLevel.medium => t(language, 'About 3 in 10 women with this result in the study had PCOS.',
+            'مطالعے میں اس نتیجے والی تقریباً 10 میں سے 3 خواتین کو PCOS تھا۔'),
+        RiskLevel.high => t(language, 'About 3 in 4 women with this result in the study had PCOS. Only a doctor can confirm it.',
+            'مطالعے میں اس نتیجے والی تقریباً 4 میں سے 3 خواتین کو PCOS تھا۔ صرف ڈاکٹر ہی اس کی تصدیق کر سکتا ہے۔'),
       };
 }
 

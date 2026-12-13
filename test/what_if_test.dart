@@ -20,9 +20,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_reminders.dart';
 
-PcosAnswers answers({double weight = 70, double height = 165, bool exercise = false, bool fastFood = true}) => PcosAnswers(
+PcosAnswers answers({double weight = 70, double height = 165, bool exercise = false}) => PcosAnswers(
       age: 24, heightCm: height, weightKg: weight, irregularCycle: true, periodDays: 5, weightGain: true, hairGrowth: true,
-      skinDarkening: true, hairLoss: false, pimples: true, fastFood: fastFood, regularExercise: exercise,
+      skinDarkening: true, hairLoss: false, pimples: true, regularExercise: exercise,
     );
 
 PcosResult pcosResult([double p = 0.71]) => PcosResult(probability: p, riskLevel: RiskLevel.high, bmi: 25.7, factors: const [], guidance: const [], disclaimer: 'x');
@@ -50,10 +50,8 @@ class _Server {
       final s = sc as Map<String, dynamic>;
       var steps = 0;
       if (s['regular_exercise'] == true && a['regular_exercise'] == false) steps++;
-      if (s['fast_food'] == false && a['fast_food'] == true) steps++;
       if (s['weight_kg'] != null && (s['weight_kg'] as num) < (a['weight_kg'] as num)) steps++;
       if (s['regular_exercise'] == false && a['regular_exercise'] == true) steps--;
-      if (s['fast_food'] == true && a['fast_food'] == false) steps--;
       final p = (baseline - 0.05 * steps).clamp(0.0, 1.0);
       outcomes.add({
         'label': s['label'], 'probability': p, 'risk_level': p < 0.3 ? 'low' : (p < 0.6 ? 'medium' : 'high'),
@@ -70,8 +68,12 @@ void main() {
   group('the requests and answers', () {
     test('a scenario sends only what it changes', () {
       expect(const WhatIfScenario(label: 'x').toJson(), {'label': 'x'});
-      expect(const WhatIfScenario(label: 'x', weightKg: 60, regularExercise: true, fastFood: false).toJson(),
-          {'label': 'x', 'weight_kg': 60.0, 'regular_exercise': true, 'fast_food': false});
+      expect(const WhatIfScenario(label: 'x', weightKg: 60, regularExercise: true).toJson(),
+          {'label': 'x', 'weight_kg': 60.0, 'regular_exercise': true});
+    });
+
+    test('fast food is no longer asked or sent: it was removed from the model', () {
+      expect(answers().toJson().containsKey('fast_food'), isFalse);
     });
 
     test('a server answer is read into outcomes with the risk level', () {
@@ -98,24 +100,19 @@ void main() {
   group('which changes are offered', () {
     test('a typical heavier user with poor habits gets each habit, two weight steps and the combination', () {
       final s = WhatIfPlanner.quickWins(answers());
-      expect(s.map((x) => x.label), ['Exercise regularly', 'Eat less fast food', 'About 5% lighter (66.5 kg)', 'About 10% lighter (63.0 kg)', 'All of these together']);
+      expect(s.map((x) => x.label), ['Exercise regularly', 'About 5% lighter (66.5 kg)', 'About 10% lighter (63.0 kg)', 'All of these together']);
       final all = s.last;
-      expect((all.weightKg, all.regularExercise, all.fastFood), (66.5, true, false));
+      expect((all.weightKg, all.regularExercise), (66.5, true));
     });
 
-    test('with a BMI under 25 no weight loss is suggested', () {
+    test('with a BMI under 25 no weight loss is suggested, and a single change is offered on its own', () {
       final s = WhatIfPlanner.quickWins(answers(weight: 60));
-      expect(s.map((x) => x.label), ['Exercise regularly', 'Eat less fast food', 'All of these together']);
+      expect(s.map((x) => x.label), ['Exercise regularly']);
       expect(s.every((x) => x.weightKg == null), isTrue);
     });
 
-    test('a single available change is offered on its own, without a combination', () {
-      final s = WhatIfPlanner.quickWins(answers(weight: 60, fastFood: false));
-      expect(s.map((x) => x.label), ['Exercise regularly']);
-    });
-
-    test('someone who already exercises, avoids fast food and has a BMI under 25 has nothing to try', () {
-      expect(WhatIfPlanner.quickWins(answers(weight: 60, exercise: true, fastFood: false)), isEmpty);
+    test('someone who already exercises and has a BMI under 25 has nothing to try', () {
+      expect(WhatIfPlanner.quickWins(answers(weight: 60, exercise: true)), isEmpty);
     });
 
     test('an underweight user is never offered weight loss and the slider cannot go down', () {
@@ -155,15 +152,15 @@ void main() {
       final st = make();
       await st.start(answers());
       expect(server.requests, hasLength(1));
-      expect((server.requests.single['scenarios'] as List).length, 5);
-      expect(st.quick!.outcomes, hasLength(5));
+      expect((server.requests.single['scenarios'] as List).length, 4);
+      expect(st.quick!.outcomes, hasLength(4));
       expect(st.hasChanges, isFalse);
       expect(st.live, isNull);
     });
 
     test('nothing is asked when there is nothing to try', () async {
       final st = make();
-      await st.start(answers(weight: 60, exercise: true, fastFood: false));
+      await st.start(answers(weight: 60, exercise: true));
       expect(server.requests, isEmpty);
       expect(st.quickScenarios, isEmpty);
     });
@@ -172,12 +169,12 @@ void main() {
       final st = make();
       await st.start(answers());
       server.requests.clear();
-      st.setFastFood(false);
+      st.setExercise(true);
       expect(st.hasChanges, isTrue);
       expect(st.loadingLive, isTrue);
       await settle();
       final sent = (server.requests.single['scenarios'] as List).single as Map;
-      expect(sent, {'label': 'Your changes', 'fast_food': false});
+      expect(sent, {'label': 'Your changes', 'regular_exercise': true});
       expect(st.live!.changePoints, closeTo(-5, 0.001));
       expect(st.loadingLive, isFalse);
     });
@@ -187,13 +184,13 @@ void main() {
       await st.start(answers());
       server.requests.clear();
       st.setExercise(true);
-      st.setFastFood(false);
+      st.setWeight(65);
       st.setWeight(63);
       await settle();
       expect(server.requests, hasLength(1));
       final sent = (server.requests.single['scenarios'] as List).single as Map;
-      expect(sent, {'label': 'Your changes', 'weight_kg': 63.0, 'regular_exercise': true, 'fast_food': false});
-      expect(st.live!.changePoints, closeTo(-15, 0.001));
+      expect(sent, {'label': 'Your changes', 'weight_kg': 63.0, 'regular_exercise': true});
+      expect(st.live!.changePoints, closeTo(-10, 0.001));
     });
 
     test('putting a control back to the answered value clears the estimate without asking', () async {
@@ -217,7 +214,7 @@ void main() {
       st.reset();
       expect(st.hasChanges, isFalse);
       expect(st.live, isNull);
-      expect((st.exercise, st.fastFood, st.weightKg), (false, true, 70.0));
+      expect((st.exercise, st.weightKg), (false, 70.0));
     });
 
     test('the weight is held inside the slider range', () async {
@@ -242,12 +239,12 @@ void main() {
       });
       final st = WhatIfState(api: ApiService(client: client), debounce: const Duration(milliseconds: 5));
       await st.start(answers());
-      st.setFastFood(false); // request 1 (held)
+      st.setWeight(65); // request 1 (held)
       await settle();
-      st.setExercise(true); // request 2 (fast food off and exercise on)
+      st.setExercise(true); // request 2 (lighter and exercise on)
       await settle();
       expect(st.live!.changePoints, closeTo(-10, 0.001));
-      first.complete(http.Response(jsonEncode(_Server()._whatIf({'answers': answers().toJson(), 'scenarios': [{'label': 'old', 'fast_food': false}]})), 200));
+      first.complete(http.Response(jsonEncode(_Server()._whatIf({'answers': answers().toJson(), 'scenarios': [{'label': 'old', 'weight_kg': 65.0}]})), 200));
       await settle();
       expect(st.live!.changePoints, closeTo(-10, 0.001)); // still the newer answer
     });
@@ -261,7 +258,7 @@ void main() {
       expect(st.error, contains('busy'));
       expect(st.live, isNull);
       server.override = null;
-      st.setFastFood(false);
+      st.setWeight(65);
       await settle();
       expect(st.error, isNull);
       expect(st.live, isNotNull);
@@ -293,11 +290,13 @@ void main() {
       expect(find.byKey(const Key('whatif_reset')), findsNothing);
     });
 
-    testWidgets('switching fast food off shows the new estimate and the change, and Reset takes it back', (tester) async {
+    testWidgets('switching exercise on shows the new estimate and the change, and Reset takes it back', (tester) async {
       tall(tester);
       await tester.pumpWidget(host(card()));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('whatif_fastfood')));
+      expect(find.byKey(const Key('whatif_fastfood')), findsNothing); // no longer in the model
+      expect(find.byKey(const Key('whatif_weight_small')), findsOneWidget); // weight alone changes little
+      await tester.tap(find.byKey(const Key('whatif_exercise')));
       await tester.pump();
       expect(find.byKey(const Key('whatif_working')), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 400));
@@ -348,7 +347,7 @@ void main() {
 
     testWidgets('when nothing is left to try it says so, and never suggests changing symptoms', (tester) async {
       tall(tester);
-      await tester.pumpWidget(host(card(a: answers(weight: 60, exercise: true, fastFood: false))));
+      await tester.pumpWidget(host(card(a: answers(weight: 60, exercise: true))));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('whatif_none')), findsOneWidget);
       expect(find.textContaining('talk to a doctor'), findsOneWidget);
