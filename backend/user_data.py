@@ -151,6 +151,7 @@ def anonymise(record: dict) -> dict:
     logs = record.get("logs") or []
     symptoms = Counter(s for log in logs for s in (log.get("symptoms") or []) if isinstance(s, str))
     moods = Counter(log.get("mood") for log in logs if isinstance(log.get("mood"), str))
+    flows = Counter(log.get("flow") for log in logs if log.get("flow") in ("spotting", "light", "medium", "heavy"))
 
     pcos = record.get("pcos") or None
     breast = record.get("breastRisk") or None
@@ -165,6 +166,7 @@ def anonymise(record: dict) -> dict:
         "daysLogged": len(logs),
         "symptomCounts": dict(symptoms),
         "moodCounts": dict(moods),
+        "flowCounts": dict(flows),
         "pcos": None if not pcos else _pcos_sample(pcos),
         "breastRisk": None if not breast else {k: breast.get(k) for k in ("probability", "relativeRisk", "level", "ageGroup")},
         "scan": None if not scan else {k: scan.get(k) for k in ("prediction", "confidence")},

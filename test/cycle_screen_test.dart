@@ -147,6 +147,26 @@ void main() {
     await tester.tap(find.byKey(const Key('day_remove')));
     await tester.pumpAndSettle();
     expect(h.store.periods.map((e) => e.start), [ago(60)]);
+    // Removing the wrong one is easy: Undo puts it back
+    expect(find.byKey(const Key('period_removed')), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(h.store.periods.map((e) => e.start), [ago(60), ago(10)]);
+  });
+
+  testWidgets('a logged start can be moved to another day', (tester) async {
+    _tallScreen(tester);
+    final h = _Harness();
+    h.store.periods = [p(60, lengthDays: 5), p(10, lengthDays: 5)];
+    await tester.pumpWidget(h.widget);
+    await _tap(tester, find.byKey(const Key('cycle_day_2026-06-10')));
+    await tester.tap(find.byKey(const Key('day_edit_start')));
+    await tester.pumpAndSettle();
+    expect(find.text('First day of the period'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('8')));
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(h.store.periods.map((e) => e.start), [ago(60), ago(12)]);
   });
 
   testWidgets('a future day cannot be logged', (tester) async {

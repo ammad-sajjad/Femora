@@ -57,6 +57,7 @@ class ReminderService {
             'self_exam',
             'Self-exam reminders',
             channelDescription: 'Monthly breast self-examination reminder',
+            visibility: NotificationVisibility.private,
           ),
           iOS: DarwinNotificationDetails(),
         ),
@@ -113,7 +114,9 @@ class ReminderService {
         title: title,
         body: body,
         notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(channel, channelName),
+          // Private: on a locked screen Android shows only "Femora" and hides the text ("Period coming up" is
+          // nobody else's business on a shared or borrowed phone).
+          android: AndroidNotificationDetails(channel, channelName, visibility: NotificationVisibility.private),
           iOS: const DarwinNotificationDetails(),
         ),
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,

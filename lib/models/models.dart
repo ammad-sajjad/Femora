@@ -129,6 +129,15 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  String? _flow;
+  String? get flow => _flow;
+
+  /// Bleeding that day: spotting | light | medium | heavy. Tapping the chosen one again clears it.
+  void setFlow(String? value) {
+    _flow = _flow == value ? null : value;
+    notifyListeners();
+  }
+
   void setEnergy(int? level) {
     _energy = _energy == level ? null : level;
     notifyListeners();
@@ -150,6 +159,7 @@ class AppState extends ChangeNotifier {
     _sleepHours = l?.sleepHours;
     _stress = l?.stress;
     _energy = l?.energy;
+    _flow = l?.flow;
     _userNotes = l?.notes ?? '';
     notifyListeners();
   }
@@ -164,6 +174,7 @@ class AppState extends ChangeNotifier {
       sleepHours: _sleepHours,
       stress: _stress,
       energy: _energy,
+      flow: _flow,
     );
     await onSaveLog?.call(log);
     notifyListeners();

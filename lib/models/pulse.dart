@@ -160,7 +160,8 @@ class HeartInsights {
   }
 
   /// A gentle hint to check haemoglobin: the last three resting readings are well above her usual level, and she recently
-  /// logged tiredness or her last period was long (over 7 days). Needs at least 7 readings to know her usual level.
+  /// logged tiredness or heavy bleeding, or her last period was long (over 7 days). Needs at least 7 readings to know her
+  /// usual level. Heavy bleeding is passed in as the symptom 'heavy flow'.
   bool anaemiaHint(Iterable<({DateTime date, List<String> symptoms})> logs) {
     final r = resting;
     if (r.length < 7) return false;
@@ -168,7 +169,8 @@ class HeartInsights {
     final last3 = r.sublist(r.length - 3);
     if (last3.any((x) => x.bpm < u + anaemiaRise)) return false;
     final tired = logs.any((l) => today.difference(l.date).inDays <= 21 && l.symptoms.contains('fatigue'));
+    final heavy = logs.any((l) => today.difference(l.date).inDays <= 35 && l.symptoms.contains('heavy flow'));
     final longPeriod = cycle.flags.any((f) => f.id == 'longperiod');
-    return tired || longPeriod;
+    return tired || heavy || longPeriod;
   }
 }

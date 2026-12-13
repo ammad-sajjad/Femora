@@ -128,10 +128,29 @@ class PredictionAnalyticsCard extends StatelessWidget {
       title: 'Prediction check',
       subtitle: 'How far off the predicted cycle length was, cycle by cycle, using only what was logged before it',
       child: !b.enough
-          ? Text(
-              b.n == 0 ? 'Log at least four periods and Femora will show how well it predicted your cycles.' : 'Only ${plural(b.n, 'cycle')} to check so far. Three are needed.',
-              key: const Key('dash_analytics_empty'),
-              style: _s(12.5, c: AppColors.textMuted, h: 1.4),
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  b.n == 0 ? 'Log at least four periods and Femora will show how well it predicted your cycles.' : 'Only ${plural(b.n, 'cycle')} to check so far. Three are needed.',
+                  key: const Key('dash_analytics_empty'),
+                  style: _s(12.5, c: AppColors.textMuted, h: 1.4),
+                ),
+                const SizedBox(height: 10),
+                // Until her own check is possible, show how the same method did on real cycles (ml/cycle_eval.py).
+                Container(
+                  key: const Key('dash_analytics_research'),
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: const Color(0xFFFFF5F8), borderRadius: BorderRadius.circular(12)),
+                  child: Text(
+                    'Until then, how this method did on 1,665 real cycles from 159 women: the predicted next period was within 3 days '
+                    '67% of the time with no history, 77% after one cycle, 82% after two and 83% after six or more '
+                    '(average error 2.3 days).',
+                    style: _s(12, h: 1.4),
+                  ),
+                ),
+              ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,

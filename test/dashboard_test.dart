@@ -70,6 +70,8 @@ void main() {
     expect(_tile(tester, 'glance_avg'), '-');
     expect(find.byKey(const Key('dash_no_history')), findsOneWidget);
     expect(find.byKey(const Key('dash_analytics_empty')), findsOneWidget);
+    expect(find.byKey(const Key('dash_analytics_research')), findsOneWidget); // the study's accuracy until hers is known
+    expect(find.textContaining('1,665 real cycles'), findsOneWidget);
     expect(find.byKey(const Key('dash_phase_empty')), findsOneWidget);
     expect(find.text('Not checked yet'), findsNWidgets(2));
     expect(find.text('Not scanned yet'), findsOneWidget);

@@ -115,4 +115,43 @@ void main() {
     expect(s.profile.name, 'A');
     expect(s.periods, isEmpty);
   });
+
+  test('a removed period can be put back with its end date (Undo)', () async {
+    final s = _store();
+    await s.logPeriodStart(day(50));
+    await s.logPeriodEnd(day(46));
+    await s.logPeriodStart(day(20));
+    final removed = await s.removePeriod(day(50));
+    expect(removed?.length, 5);
+    expect(s.periods.map((e) => e.start), [day(20)]);
+    await s.restorePeriod(removed!);
+    expect(s.periods.map((e) => e.start), [day(50), day(20)]);
+    expect(s.periods.first.length, 5);
+    expect(await s.removePeriod(day(33)), isNull); // nothing logged that day
+  });
+
+  test('a period start can be moved, keeping its end when it still fits', () async {
+    final s = _store();
+    await s.logPeriodStart(day(50));
+    await s.logPeriodEnd(day(46));
+    await s.logPeriodStart(day(20));
+    expect(await s.movePeriodStart(day(50), day(48)), isNull);
+    expect(s.periods.first.start, day(48));
+    expect(s.periods.first.end, day(46)); // still within the period
+    expect(await s.movePeriodStart(day(48), day(25)), contains('at least 15 days apart'));
+    expect(await s.movePeriodStart(day(48), addDays(_today, 1)), contains('already started'));
+    expect(await s.movePeriodStart(day(48), day(44)), isNull);
+    expect(s.periods.first.end, isNull); // the old end is now before the start: dropped
+    expect(await s.movePeriodStart(day(99), day(70)), contains('no longer logged'));
+  });
+
+  test('flow is saved with the daily log', () async {
+    final s = _store();
+    await s.addLog(SymptomLog(date: day(1), symptoms: const ['cramps'], flow: 'heavy'));
+    expect(s.logs.single.flow, 'heavy');
+    final j = s.logs.single.toJson();
+    expect(SymptomLog.fromJson(j).flow, 'heavy');
+    expect(SymptomLog.fromJson({...j, 'flow': 'torrential'}).flow, isNull);
+    expect(SymptomLog.fromJson({...j}..remove('flow')).flow, isNull);
+  });
 }

@@ -12,3 +12,9 @@ os.environ.setdefault("FEMORA_REQUIRE_AUTH", "0")
 # It is set to empty rather than removed: companion._load_env() runs on import and would put a removed variable
 # back with os.environ.setdefault(), but it leaves an existing empty value alone.
 os.environ["MONGODB_URI"] = ""
+
+# The same goes for the other real keys .env may hold: no test may send email, call Gemini or Brevo, or depend on a
+# webhook secret (BREVO_WEBHOOK_SECRET changes how email-code bounces are handled). Tests that need one set it.
+for _secret in ("FEMORA_DATA_KEY", "FIREBASE_SERVICE_ACCOUNT", "BREVO_API_KEY", "BREVO_WEBHOOK_SECRET", "GEMINI_API_KEY",
+                "OTP_SENDER_EMAIL", "GOOGLE_PLACES_API_KEY", "WHATSAPP_TOKEN"):
+    os.environ[_secret] = ""

@@ -330,7 +330,7 @@ class _HeartRateScreenState extends State<HeartRateScreen> with SingleTickerProv
   Widget _insights(HealthStore store, String language) {
     final readings = store.heartReadings;
     final h = HeartInsights(readings, CycleEngine(store.periods, store.now()), store.now());
-    final anaemia = h.anaemiaHint([for (final l in store.logs) (date: l.date, symptoms: l.symptoms)]);
+    final anaemia = h.anaemiaHint([for (final l in store.logs) (date: l.date, symptoms: [...l.symptoms, if (l.flow == 'heavy') 'heavy flow'])]);
     final recent = readings.reversed.take(7).toList();
     return _card(
       child: Column(

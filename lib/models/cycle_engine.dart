@@ -71,9 +71,13 @@ extension CyclePhaseText on CyclePhase {
 /// A point worth telling the user about (never a diagnosis).
 class CycleFlag {
   final String id;
-  final String text;
+  final String text; // English: also what the PDF report and the doctor QR use (clinical notes are in English)
+  final String textUr;
   final bool seeDoctor;
-  const CycleFlag(this.id, this.text, {this.seeDoctor = false});
+  const CycleFlag(this.id, this.text, {this.textUr = '', this.seeDoctor = false});
+
+  /// The text in the app language (Urdu when there is a translation).
+  String textIn(String language) => language == 'ur' && textUr.isNotEmpty ? textUr : text;
 }
 
 /// How one calendar day looks.
@@ -82,7 +86,12 @@ class DayInfo {
   final bool predictedPeriod;
   final bool fertile;
   final bool ovulation;
-  const DayInfo({this.period = false, this.predictedPeriod = false, this.fertile = false, this.ovulation = false});
+
+  /// Days of the current cycle's fertile window (and its ovulation day) that have already passed: shown faded, so the
+  /// calendar agrees with "Fertile window 8 Dec to 14 Dec" on Home. Earlier cycles never show estimates.
+  final bool pastFertile;
+  final bool pastOvulation;
+  const DayInfo({this.period = false, this.predictedPeriod = false, this.fertile = false, this.ovulation = false, this.pastFertile = false, this.pastOvulation = false});
 }
 
 class _Cycle {
@@ -107,6 +116,9 @@ class _Cycle {
 class CycleEngine {
   static const minCycle = 15; // shorter gaps between logged starts are treated as a duplicate log
   static const maxCycle = 60; // longer gaps mean a missed log, so they are not used for averaging
+  /// A period with no end logged counts as ongoing only for this many days. Bleeding beyond 7 days is already
+  /// "prolonged"; after 10 days she most likely just forgot to tap "ended", so the app stops calling it a period day.
+  static const assumeEndedAfter = 10;
   static const horizonCycles = 3; // how many future periods the calendar projects
 
   final DateTime today;
@@ -198,7 +210,7 @@ class CycleEngine {
     cycleDay = daysBetween(last.start, today) + 1;
     daysUntilNext = daysBetween(today, nextStart!);
     isLate = daysUntilNext! < 0;
-    periodOngoing = last.end == null && daysBetween(last.start, today) <= 14;
+    periodOngoing = last.end == null && daysBetween(last.start, today) < assumeEndedAfter;
 
     // Every cycle the calendar knows about: logged ones with their real length, then projected ones
     final cs = <_Cycle>[];
@@ -253,6 +265,8 @@ class CycleEngine {
     var predicted = false;
     var fertile = false;
     var ovul = false;
+    var pastFertile = false;
+    var pastOvul = false;
     for (final e in periods) {
       final last = e.end ?? addDays(e.start, math.max(periodDays, 1) - 1);
       if (d.isBefore(e.start) || d.isAfter(last)) continue;
@@ -270,8 +284,17 @@ class CycleEngine {
       }
       if (!d.isBefore(addDays(c.ovulation, -5)) && !d.isAfter(addDays(c.ovulation, 1)) && d.isAfter(addDays(today, -1))) fertile = true;
       if (d == c.ovulation && !d.isBefore(today)) ovul = true;
+      // The current cycle's window, before today (not while late: then the estimate is stale)
+      if (c.start == periods.last.start && !isLate && d.isBefore(today) && !d.isBefore(c.start)) {
+        if (d == c.ovulation) {
+          pastOvul = true;
+        } else if (!d.isBefore(addDays(c.ovulation, -5)) && !d.isAfter(addDays(c.ovulation, 1))) {
+          pastFertile = true;
+        }
+      }
     }
-    return DayInfo(period: period, predictedPeriod: predicted && !period, fertile: fertile, ovulation: ovul);
+    return DayInfo(
+        period: period, predictedPeriod: predicted && !period, fertile: fertile, ovulation: ovul, pastFertile: pastFertile && !period, pastOvulation: pastOvul && !period);
   }
 
   /// Things worth mentioning to the user, most important first.
@@ -280,27 +303,33 @@ class CycleEngine {
     if (!hasHistory) return out;
     final sinceStart = daysBetween(lastStart!, today);
     if (sinceStart > 90 && !periodOngoing) {
-      out.add(CycleFlag('missed3', 'It has been $sinceStart days since your last logged period. If you did not miss logging one, and you are not pregnant or breastfeeding, please see a doctor.', seeDoctor: true));
+      out.add(CycleFlag('missed3', 'It has been $sinceStart days since your last logged period. If you did not miss logging one, and you are not pregnant or breastfeeding, please see a doctor.',
+          textUr: 'آپ کے آخری درج شدہ پیریڈ کو $sinceStart دن ہو گئے ہیں۔ اگر آپ کوئی پیریڈ درج کرنا نہیں بھولیں، اور آپ حاملہ نہیں ہیں یا بچے کو دودھ نہیں پلا رہیں، تو براہِ کرم ڈاکٹر سے ملیں۔', seeDoctor: true));
     } else if (isLate && !periodOngoing) {
       final by = -daysUntilNext!;
       if (by > windowHalf) {
-        out.add(CycleFlag('late', 'Your period is $by day${by == 1 ? '' : 's'} later than expected. Stress, illness, travel and pregnancy can all delay a period. If it is more than a week late, a pregnancy test can help, and please see a doctor if it does not arrive.', seeDoctor: by >= 14));
+        out.add(CycleFlag('late', 'Your period is $by day${by == 1 ? '' : 's'} later than expected. Stress, illness, travel and pregnancy can all delay a period. If it is more than a week late, a pregnancy test can help, and please see a doctor if it does not arrive.',
+            textUr: 'آپ کا پیریڈ توقع سے $by دن دیر سے ہے۔ ذہنی دباؤ، بیماری، سفر اور حمل سب پیریڈ میں تاخیر کر سکتے ہیں۔ اگر ایک ہفتے سے زیادہ دیر ہو جائے تو حمل کا ٹیسٹ مددگار ہو سکتا ہے، اور اگر پیریڈ نہ آئے تو براہِ کرم ڈاکٹر سے ملیں۔', seeDoctor: by >= 14));
       }
     }
     if (lengths.isNotEmpty) {
       final lastLen = lengths.last;
       if (lastLen < 21) {
-        out.add(CycleFlag('short', 'Your last cycle was $lastLen days. Cycles of 21 to 35 days are typical; frequent shorter cycles are worth mentioning to a doctor.'));
+        out.add(CycleFlag('short', 'Your last cycle was $lastLen days. Cycles of 21 to 35 days are typical; frequent shorter cycles are worth mentioning to a doctor.',
+            textUr: 'آپ کا پچھلا سائیکل $lastLen دن کا تھا۔ عام طور پر سائیکل 21 سے 35 دن کا ہوتا ہے؛ اگر اکثر چھوٹے سائیکل ہوں تو ڈاکٹر کو بتانا اچھا ہے۔'));
       } else if (lastLen > 35) {
-        out.add(CycleFlag('long', 'Your last cycle was $lastLen days. Cycles of 21 to 35 days are typical; repeated longer cycles are worth checking, and are one sign of PCOS.'));
+        out.add(CycleFlag('long', 'Your last cycle was $lastLen days. Cycles of 21 to 35 days are typical; repeated longer cycles are worth checking, and are one sign of PCOS.',
+            textUr: 'آپ کا پچھلا سائیکل $lastLen دن کا تھا۔ عام طور پر سائیکل 21 سے 35 دن کا ہوتا ہے؛ بار بار لمبے سائیکل چیک کروانے چاہئیں، اور یہ PCOS کی ایک علامت ہیں۔'));
       }
     }
     if (n >= 3 && spread != null && spread! > 7) {
-      out.add(CycleFlag('irregular', 'Your recent cycles vary by $spread days, which is more than the 7 days doctors usually consider regular. Irregular cycles can have many causes, and PCOS is one of them: the PCOS check in Femora may help you decide about seeing a doctor.'));
+      out.add(CycleFlag('irregular', 'Your recent cycles vary by $spread days, which is more than the 7 days doctors usually consider regular. Irregular cycles can have many causes, and PCOS is one of them: the PCOS check in Femora may help you decide about seeing a doctor.',
+          textUr: 'آپ کے حالیہ سائیکلوں میں $spread دن کا فرق ہے، جو ان 7 دنوں سے زیادہ ہے جنہیں ڈاکٹر عام طور پر باقاعدہ سمجھتے ہیں۔ بے قاعدہ سائیکل کی کئی وجوہات ہو سکتی ہیں، اور PCOS ان میں سے ایک ہے: Femora میں PCOS چیک آپ کو ڈاکٹر سے ملنے کا فیصلہ کرنے میں مدد دے سکتا ہے۔'));
     }
     final lastEnded = periods.reversed.firstWhere((e) => e.length != null, orElse: () => PeriodEntry(start: today));
     if (lastEnded.length != null && lastEnded.length! > 7) {
-      out.add(CycleFlag('longperiod', 'Your last period lasted ${lastEnded.length} days. Periods longer than 7 days should be checked by a doctor.', seeDoctor: true));
+      out.add(CycleFlag('longperiod', 'Your last period lasted ${lastEnded.length} days. Periods longer than 7 days should be checked by a doctor.',
+          textUr: 'آپ کا پچھلا پیریڈ ${lastEnded.length} دن رہا۔ 7 دن سے لمبے پیریڈ ڈاکٹر کو دکھانے چاہئیں۔', seeDoctor: true));
     }
     return out;
   }

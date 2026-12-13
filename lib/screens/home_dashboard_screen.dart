@@ -107,7 +107,7 @@ class HomeDashboardScreen extends StatelessWidget {
           'آپ کی الٹراساؤنڈ اسکریننگ کو مشکوک نشان زد کیا گیا ہے۔ یہ تشخیص نہیں ہے، لیکن براہِ کرم بریسٹ اسپیشلسٹ سے ملاقات کریں۔');
     }
     final cycleFlag = CycleEngine(store.periods, now).flags.where((f) => f.seeDoctor).toList();
-    if (cycleFlag.isNotEmpty) return cycleFlag.first.text;
+    if (cycleFlag.isNotEmpty) return cycleFlag.first.textIn(language);
     if (store.pcos?.level == 'high') {
       return t(language, 'Your PCOS screening was high. A gynaecologist can confirm it; ask your companion what tests to expect.',
           'آپ کی PCOS اسکریننگ زیادہ رہی۔ ایک ماہرِ امراضِ نسواں اس کی تصدیق کر سکتی ہیں؛ اپنے کمپینین سے پوچھیں کہ کون سے ٹیسٹ متوقع ہیں۔');
