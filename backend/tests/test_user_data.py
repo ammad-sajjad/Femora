@@ -156,3 +156,9 @@ def test_the_anonymous_pcos_sample_is_a_labelled_training_example():
     # exact age, height and weight never leave the backup
     assert not {"age", "height_cm", "weight_kg", "waist_in", "hip_in"} & set(pcos["answers"])
     assert "Ayesha" not in str(sample) and sample["ageBand"] == "25-29"
+
+
+def test_flow_is_counted_in_the_anonymous_sample():
+    sample = user_data.anonymise({"logs": [{"date": "2026-12-01", "flow": "heavy"}, {"date": "2026-12-02", "flow": "heavy"},
+                                           {"date": "2026-12-03", "flow": "light"}, {"date": "2026-12-04", "flow": "bogus"}]})
+    assert sample["flowCounts"] == {"heavy": 2, "light": 1}

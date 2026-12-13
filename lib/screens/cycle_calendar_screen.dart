@@ -498,6 +498,33 @@ class _CycleCalendarScreenState extends State<CycleCalendarScreen> {
           ),
           const SizedBox(height: 24),
 
+          // Flow Section: how heavy the bleeding is (matters for anaemia and for a doctor)
+          Text(
+            t(language, 'Flow', 'بہاؤ'),
+            style: const TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF1E1B1E)),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (id, en, ur) in const [
+                ('spotting', 'Spotting', 'دھبے'),
+                ('light', 'Light', 'ہلکا'),
+                ('medium', 'Medium', 'درمیانہ'),
+                ('heavy', 'Heavy', 'زیادہ'),
+              ])
+                ChoiceChip(
+                  key: Key('flow_$id'),
+                  label: Text(t(language, en, ur)),
+                  selected: appState.flow == id,
+                  selectedColor: const Color(0xFFFCE7F3),
+                  onSelected: (_) => appState.setFlow(id),
+                ),
+            ],
+          ),
+          const SizedBox(height: 24),
+
           // Sleep Section
           Row(
             children: [

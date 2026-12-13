@@ -208,8 +208,11 @@ class SymptomLog {
   final double? sleepHours; // 0 to 14, in half hours
   final int? stress; // 1 (calm) to 5 (very high)
   final int? energy; // 1 (very low) to 5 (great)
+  final String? flow; // spotting | light | medium | heavy (bleeding that day)
 
-  const SymptomLog({required this.date, required this.symptoms, this.mood, this.notes = '', this.sleepHours, this.stress, this.energy});
+  static const flows = ['spotting', 'light', 'medium', 'heavy'];
+
+  const SymptomLog({required this.date, required this.symptoms, this.mood, this.notes = '', this.sleepHours, this.stress, this.energy, this.flow});
 
   /// Mood as a number for charts: bad 1 ... great 5 (null when not logged).
   int? get moodScore => const {'bad': 1, 'low': 2, 'okay': 3, 'good': 4, 'great': 5}[mood];
@@ -222,6 +225,7 @@ class SymptomLog {
         'sleepHours': sleepHours,
         'stress': stress,
         'energy': energy,
+        if (flow != null) 'flow': flow,
       };
 
   factory SymptomLog.fromJson(Map<String, dynamic> j) => SymptomLog(
@@ -232,6 +236,7 @@ class SymptomLog {
         sleepHours: (j['sleepHours'] as num?)?.toDouble(),
         stress: (j['stress'] as num?)?.toInt(),
         energy: (j['energy'] as num?)?.toInt(),
+        flow: flows.contains(j['flow']) ? j['flow'] as String : null,
       );
 }
 
@@ -455,7 +460,7 @@ class HealthStore extends ChangeNotifier {
   Future<void> addLog(SymptomLog log) async {
     final day = DateTime(log.date.year, log.date.month, log.date.day);
     logs.removeWhere((l) => l.date.year == day.year && l.date.month == day.month && l.date.day == day.day);
-    logs.add(SymptomLog(date: day, symptoms: log.symptoms, mood: log.mood, notes: log.notes, sleepHours: log.sleepHours, stress: log.stress, energy: log.energy));
+    logs.add(SymptomLog(date: day, symptoms: log.symptoms, mood: log.mood, notes: log.notes, sleepHours: log.sleepHours, stress: log.stress, energy: log.energy, flow: log.flow));
     logs.sort((a, b) => a.date.compareTo(b.date));
     if (logs.length > maxLogs) logs = logs.sublist(logs.length - maxLogs);
     notifyListeners();
@@ -504,12 +509,52 @@ class HealthStore extends ChangeNotifier {
     return null;
   }
 
-  Future<void> removePeriod(DateTime start) async {
+  /// Removes the period that started on [start] and returns it (so it can be put back with [restorePeriod]).
+  Future<PeriodEntry?> removePeriod(DateTime start) async {
     final d = dayOf(start);
-    periods = periods.where((e) => e.start != d).toList();
+    final i = periods.indexWhere((e) => e.start == d);
+    if (i < 0) return null;
+    final removed = periods[i];
+    periods = [...periods]..removeAt(i);
     notifyListeners();
     await _save();
     onCycleChanged?.call();
+    return removed;
+  }
+
+  /// Puts back a period removed by mistake ("Undo"), with its end date. Does nothing if that day is taken again.
+  Future<void> restorePeriod(PeriodEntry e) async {
+    if (periods.any((p) => p.start == e.start)) return;
+    periods = [...periods, e]..sort((a, b) => a.start.compareTo(b.start));
+    notifyListeners();
+    await _save();
+    onCycleChanged?.call();
+  }
+
+  /// Moves the start of the period that began on [from] to [to]. Its end date is kept when it still fits
+  /// (on or after the new start, within 15 days). Returns null on success, or why it could not be done.
+  Future<String?> movePeriodStart(DateTime from, DateTime to) async {
+    final a = dayOf(from), b = dayOf(to);
+    final i = periods.indexWhere((e) => e.start == a);
+    if (i < 0) return 'That period is no longer logged.';
+    if (a == b) return null;
+    if (b.isAfter(dayOf(now()))) return 'You can only log a period that has already started.';
+    for (final e in periods) {
+      if (e.start == a) continue;
+      final gap = daysBetween(e.start, b).abs();
+      if (gap == 0) return 'That day is already logged as a period start.';
+      if (gap < CycleEngine.minCycle) {
+        return 'A period was already logged on ${_short(e.start)}. Periods normally start at least ${CycleEngine.minCycle} days apart.';
+      }
+    }
+    final end = periods[i].end;
+    final keepEnd = end != null && !end.isBefore(b) && daysBetween(b, end) < 15;
+    periods = [...periods]..[i] = PeriodEntry(start: b, end: keepEnd ? end : null);
+    periods.sort((x, y) => x.start.compareTo(y.start));
+    notifyListeners();
+    await _save();
+    onCycleChanged?.call();
+    return null;
   }
 
   static String _short(DateTime d) => '${d.day}/${d.month}/${d.year}';

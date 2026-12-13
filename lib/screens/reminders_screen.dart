@@ -303,6 +303,16 @@ class RemindersScreen extends StatelessWidget {
                       'یاد دہانیاں آپ کے فون پر شیڈول ہوتی ہیں اور کبھی اس سے باہر نہیں جاتیں۔ پیریڈ اور زرخیز دورانیے کی تاریخیں تخمینے ہیں جو نیا پیریڈ درج کرنے پر بدل جاتی ہیں۔'),
                   style: _s(11, c: AppColors.textLight, h: 1.4)),
             ),
+            // Some phone makers stop scheduled notifications to save battery; tell her how to keep them coming.
+            Padding(
+              key: const Key('rem_battery_tip'),
+              padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
+              child: Text(
+                  t(language,
+                      'Not getting reminders? Some phones pause apps to save battery. In your phone settings, open Apps → Femora → Battery and choose "Unrestricted" (or "Don\'t optimise"). On a locked screen, reminders show only "Femora", not what they are about.',
+                      'یاد دہانیاں نہیں آ رہیں؟ کچھ فون بیٹری بچانے کے لیے ایپس روک دیتے ہیں۔ فون کی سیٹنگز میں Apps ← Femora ← Battery کھولیں اور "Unrestricted" منتخب کریں۔ لاک اسکرین پر یاد دہانی میں صرف "Femora" نظر آتا ہے، یہ نہیں کہ وہ کس بارے میں ہے۔'),
+                  style: _s(11, c: AppColors.textLight, h: 1.4)),
+            ),
           ],
         ),
       ),

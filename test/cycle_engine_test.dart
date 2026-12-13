@@ -208,4 +208,39 @@ void main() {
       expect(s, isNot(contains('2026')));
     });
   });
+
+  group('fixes from testing (13 Dec)', () {
+    test('a period with no end logged stops counting as a period day after 10 days', () {
+      expect(CycleEngine([p(0)], d(9)).periodOngoing, isTrue); // day 10
+      expect(CycleEngine([p(0)], d(10)).periodOngoing, isFalse); // day 11: she most likely forgot to tap "ended"
+      expect(CycleEngine([p(0, endOffset: 4)], d(2)).periodOngoing, isFalse);
+    });
+
+    test('the current cycle shows its earlier fertile days faded, earlier cycles never do', () {
+      // 29-day prediction from day 0: ovulation day 16, fertile 11 to 17; today is day 13
+      final e = CycleEngine([p(0, endOffset: 4)], d(13));
+      expect(e.dayInfo(d(11)).pastFertile, isTrue);
+      expect(e.dayInfo(d(12)).pastFertile, isTrue);
+      expect(e.dayInfo(d(13)).fertile, isTrue); // today onwards as before
+      expect(e.dayInfo(d(13)).pastFertile, isFalse);
+      expect(e.dayInfo(d(10)).pastFertile, isFalse);
+      final later = CycleEngine([p(0, endOffset: 4)], d(18)); // ovulation (day 16) has passed
+      expect(later.dayInfo(d(16)).pastOvulation, isTrue);
+      expect(later.dayInfo(d(16)).ovulation, isFalse);
+      final two = CycleEngine([p(-30, endOffset: -26), p(0, endOffset: 4)], d(13));
+      expect(two.dayInfo(d(-14)).pastFertile, isFalse); // last cycle's window: history stays factual
+      final late = CycleEngine([p(0, endOffset: 4)], d(45));
+      expect(late.dayInfo(d(12)).pastFertile, isFalse); // while late the estimate is stale
+    });
+
+    test('cycle warnings have Urdu text, and English stays for the report', () {
+      final e = CycleEngine([p(0, endOffset: 9)], d(20));
+      final f = e.flags.singleWhere((f) => f.id == 'longperiod');
+      expect(f.textIn('en'), contains('10 days'));
+      expect(f.textIn('ur'), contains('10 دن'));
+      expect(f.text, startsWith('Your last period'));
+      final late = CycleEngine(every(28, 3), d(56 + 40)).flags.singleWhere((f) => f.id == 'late');
+      expect(late.textIn('ur'), contains('دیر'));
+    });
+  });
 }

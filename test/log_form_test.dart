@@ -49,9 +49,11 @@ void main() {
     expect(find.text('6.5 hours'), findsOneWidget);
     await _tap(tester, find.byKey(const Key('stress_4')));
     await _tap(tester, find.byKey(const Key('energy_2')));
+    await _tap(tester, find.byKey(const Key('flow_heavy')));
     await _tap(tester, find.byKey(const Key('save_log')));
 
     final saved = h.store.logOn(_now)!;
+    expect(saved.flow, 'heavy');
     expect(saved.symptoms, ['cramps']);
     expect(saved.mood, 'low');
     expect(saved.sleepHours, 6.5);
@@ -62,13 +64,14 @@ void main() {
   testWidgets('opening the tab shows what was already saved today, and saving again replaces it', (tester) async {
     _tallScreen(tester);
     final h = _Harness();
-    h.store.logs = [SymptomLog(date: _now, symptoms: const ['acne'], mood: 'good', notes: 'slept badly', sleepHours: 5, stress: 3, energy: 2)];
+    h.store.logs = [SymptomLog(date: _now, symptoms: const ['acne'], mood: 'good', notes: 'slept badly', sleepHours: 5, stress: 3, energy: 2, flow: 'light')];
     await tester.pumpWidget(h.widget);
     await tester.pumpAndSettle();
     expect(h.app.mood, 'good');
     expect(h.app.sleepHours, 5);
     expect(h.app.stress, 3);
     expect(h.app.energy, 2);
+    expect(h.app.flow, 'light');
     expect(find.text('5.0 hours'), findsOneWidget);
     expect(find.text('slept badly'), findsOneWidget);
     expect(h.app.symptoms.firstWhere((s) => s.id == 'acne').isSelected, isTrue);

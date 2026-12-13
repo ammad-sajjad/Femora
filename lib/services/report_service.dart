@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show rootBundle;
+
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -106,6 +108,32 @@ const _interestLabels = {'pcos': 'PCOS', 'cycle': 'Cycle tracking', 'pregnancy':
 /// Base PDF fonts only cover Latin text: replace anything else so nothing is drawn as an empty box.
 String _t(String s) => s.replaceAll(RegExp(r'[^\x20-\x7E -ÿ]'), '?');
 
+/// Urdu font for anything she typed in Urdu (her name, notes, medicine names). Loaded once by [buildReport].
+/// Noto Naskh rather than Nastaliq: the PDF library shapes Naskh correctly, but cannot do Nastaliq's joined forms.
+pw.Font? _urduFont;
+final _arabicScript = RegExp(r'[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]');
+
+/// Text that may mix English and Urdu. Urdu words are set right to left in the Urdu font; the rest as before.
+/// (One paragraph cannot mix the two correctly in the PDF library, so each run of words gets its own piece.)
+pw.Widget _text(String s, pw.TextStyle style) {
+  final urdu = _urduFont;
+  if (urdu == null || !_arabicScript.hasMatch(s)) return pw.Text(_t(s), style: style);
+  final runs = <(String, bool)>[];
+  for (final word in s.split(RegExp(r'\s+')).where((w) => w.isNotEmpty)) {
+    final isUrdu = _arabicScript.hasMatch(word);
+    if (runs.isNotEmpty && runs.last.$2 == isUrdu) {
+      runs[runs.length - 1] = ('${runs.last.$1} $word', isUrdu);
+    } else {
+      runs.add((word, isUrdu));
+    }
+  }
+  final urduStyle = style.copyWith(font: urdu, fontBold: urdu, fontItalic: urdu, fontStyle: pw.FontStyle.normal);
+  pw.Widget piece((String, bool) r) =>
+      r.$2 ? pw.Text(r.$1, style: urduStyle, textDirection: pw.TextDirection.rtl) : pw.Text(_t(r.$1), style: style);
+  if (runs.length == 1) return piece(runs.single);
+  return pw.Wrap(spacing: 3, crossAxisAlignment: pw.WrapCrossAlignment.center, children: [for (final r in runs) piece(r)]);
+}
+
 String reportId(ReportData d) {
   final seed = '${d.profile.name}${d.profile.age}${d.pcos?.date}${d.scan?.date}${d.breastRisk?.date}${d.generated.millisecondsSinceEpoch ~/ 60000}';
   var h = 7;
@@ -116,6 +144,11 @@ String reportId(ReportData d) {
 }
 
 Future<Uint8List> buildReport(ReportData d) async {
+  try {
+    _urduFont ??= pw.Font.ttf(await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf'));
+  } catch (_) {
+    _urduFont = null; // without the font, Urdu letters are replaced by '?' as before
+  }
   final doc = pw.Document(title: 'Femora Health Screening Report', author: 'Femora', creator: 'Femora app', subject: 'AI screening summary');
   final id = reportId(d);
   final when = DateFormat('d MMM yyyy, HH:mm').format(d.generated);
@@ -216,7 +249,7 @@ pw.Widget _patientBlock(ReportData d, String id, String when) {
           children: [
             pw.Text(k.toUpperCase(), style: pw.TextStyle(fontSize: 6.8, letterSpacing: 0.8, color: _muted, fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 1.5),
-            pw.Text(_t(v), style: pw.TextStyle(fontSize: 10, color: _ink, fontWeight: pw.FontWeight.bold)),
+            _text(v, pw.TextStyle(fontSize: 10, color: _ink, fontWeight: pw.FontWeight.bold)),
           ],
         ),
       );
@@ -308,7 +341,7 @@ pw.Widget _resultTable(List<({String test, String result, String reference, Stri
       );
   pw.Widget body(String t, {bool bold = false, PdfColor colour = _ink}) => pw.Padding(
         padding: const pw.EdgeInsets.symmetric(vertical: 3.5, horizontal: 6),
-        child: pw.Text(_t(t), style: pw.TextStyle(fontSize: 9, fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal, color: colour)),
+        child: _text(t, pw.TextStyle(fontSize: 9, fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal, color: colour)),
       );
   return pw.Table(
     border: pw.TableBorder(
@@ -326,7 +359,7 @@ pw.Widget _resultTable(List<({String test, String result, String reference, Stri
 
 pw.Widget _note(String text) => pw.Padding(
       padding: const pw.EdgeInsets.only(top: 4, bottom: 6),
-      child: pw.Text(_t(text), style: pw.TextStyle(fontSize: 8.6, color: _muted, fontStyle: pw.FontStyle.italic)),
+      child: _text(text, pw.TextStyle(fontSize: 8.6, color: _muted, fontStyle: pw.FontStyle.italic)),
     );
 
 pw.Widget _pending(String title, String text) => pw.Column(
@@ -499,6 +532,7 @@ pw.Widget _cyclePanel(ReportData d) {
   final ins = HormoneInsights(e, d.logs, d.generated);
   final history = CycleHistory.of(e);
   final backtest = CycleBacktest.compute(d.periods);
+  final heavyDays = d.logs.where((l) => l.flow == 'heavy' && d.generated.difference(l.date).inDays <= 90).length;
   return pw.Column(
     crossAxisAlignment: pw.CrossAxisAlignment.start,
     children: [
@@ -516,6 +550,7 @@ pw.Widget _cyclePanel(ReportData d) {
           (test: 'Ovulation (estimate)', result: DateFormat('d MMM').format(e.ovulation!), reference: 'Fertile window ${DateFormat('d MMM').format(e.fertileStart!)} to ${DateFormat('d MMM').format(e.fertileEnd!)}', flag: '-', colour: _muted),
         ],
       ]),
+      if (heavyDays > 0) _note('Flow: heavy bleeding was logged on $heavyDays day${heavyDays == 1 ? '' : 's'} in the last 90 days. Heavy periods can lead to anaemia; a blood count (haemoglobin) may be useful.'),
       if (history.lengths.length >= 2) ...[
         _cycleLengthChart(history.lastLengths(12)),
         _note('Cycle length in days, oldest to newest (last ${history.lastLengths(12).length}). Usual range 21 to 35 days. Average ${history.average!.toStringAsFixed(1)}, shortest ${history.shortest}, longest ${history.longest}.'),
@@ -626,7 +661,7 @@ pw.Widget _nextSteps(ReportData d) {
           padding: const pw.EdgeInsets.only(bottom: 3),
           child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
             pw.SizedBox(width: 16, child: pw.Text('${i + 1}.', style: pw.TextStyle(fontSize: 9.5, fontWeight: pw.FontWeight.bold, color: _berry))),
-            pw.Expanded(child: pw.Text(_t(steps[i]), style: const pw.TextStyle(fontSize: 9.5, color: _ink))),
+            pw.Expanded(child: _text(steps[i], const pw.TextStyle(fontSize: 9.5, color: _ink))),
           ]),
         ),
     ],

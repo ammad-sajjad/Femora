@@ -55,6 +55,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    # Urdu font for the PDF report (Naskh, because the PDF library shapes it correctly; it cannot shape Nastaliq).
+    - assets/fonts/NotoNaskhArabic-Regular.ttf
     # Bundled so the mood emojis animate without a connection (the package falls back to the network otherwise).
     - packages/animated_emoji/lottie/smile.json
     - packages/animated_emoji/lottie/sad.json
