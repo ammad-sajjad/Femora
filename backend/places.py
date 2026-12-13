@@ -92,6 +92,8 @@ def overpass_query(lat: float, lon: float, r: int = RADIUS_M) -> str:
             ");out center tags 600;")
 
 
+# A hospital's car park, gate or canteen is often tagged as the hospital itself. Those are not places to seek care.
+NOT_CARE = re.compile(r"\b(parking|car ?park|entrance|exit|\bgate\b|toilet|washroom|cafeteria|canteen|\batm\b|mosque|masjid)\b", re.I)
 GYNAE = re.compile(r"gyn|matern|women|woman|mother|ladies|lady doctor|zachgi|obstet", re.I)
 LAB = re.compile(r"\blab\b|laborator|diagnostic|patholog|chughtai|excel lab|sample collection", re.I)
 IMAGING = re.compile(r"imaging|radiolog|x-?ray|\bscan|ultrasound|mammogra|\bmri\b|\bct\b|diagnostic", re.I)
@@ -100,6 +102,8 @@ IMAGING = re.compile(r"imaging|radiolog|x-?ray|\bscan|ultrasound|mammogra|\bmri\
 def kinds_of(tags: dict) -> set[str]:
     """Which searches a mapped place belongs to, from its tags and its name."""
     name = f"{tags.get('name', '')} {tags.get('name:en', '')}"
+    if NOT_CARE.search(name):
+        return set()
     amenity, health = tags.get("amenity", ""), tags.get("healthcare", "")
     speciality = tags.get("healthcare:speciality", "")
     out = set()

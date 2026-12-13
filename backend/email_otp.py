@@ -466,9 +466,11 @@ def verify(req: EmailVerify):
         if len(code) != 6 or not hmac.compare_digest(entry["hash"], _hash(email, code)):
             left = MAX_ATTEMPTS - entry["attempts"]
             raise HTTPException(401, "That code is not correct. " + (f"{left} tries left." if left else "Please ask for a new one."))
-        message_id = entry.get("message_id")
-    # A bounce that arrived after "code sent" still counts: such an address never gets an account.
-    if (message_id and not _webhook_on() and _bounced.get(email) is None
+        message_id, sent = entry.get("message_id"), entry.get("sent", 0.0)
+    # A bounce that arrived after "code sent" still counts: such an address never gets an account. The webhook is the
+    # main signal, but it only reaches us if Brevo can see this server, so whenever nothing is known about this send
+    # yet the delivery report is read once more here. Asking again is pointless once either answer has arrived.
+    if (message_id and _bounced.get(email) is None and _delivered.get(email, 0.0) < sent - 2
             and BOUNCE_EVENTS & (_events(email, message_id) or set())):
         with _lock:
             _bounced[email] = time.time()

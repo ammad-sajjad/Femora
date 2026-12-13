@@ -27,6 +27,11 @@ SIGN_IN_NEEDED = "Please sign in to Femora again to use this."
 _cache: dict[str, tuple[float, str]] = {}  # sha256(token) -> (expires at, uid)
 _lock = threading.Lock()
 
+# How long a verified token may be served from the cache. A deactivated account keeps a usable ID token until
+# this expires, so it bounds how long "Deactivate" in the admin panel takes to bite at the API. Firebase ID
+# tokens live an hour; caching for the whole hour meant deactivation did nothing server-side for that long.
+CACHE_SECONDS = 300
+
 
 def required() -> bool:
     return os.environ.get("FEMORA_REQUIRE_AUTH", "1").strip().lower() not in ("0", "false", "no", "off")
@@ -54,7 +59,11 @@ def _verify(token: str) -> str | None:
     try:
         from firebase_admin import auth
         import email_otp
-        claims = auth.verify_id_token(token, app=email_otp._firebase(), clock_skew_seconds=10)
+        # check_revoked also refuses a disabled account and one whose sessions the admin panel revoked.
+        # Without it verify_id_token only checks the signature, issuer and expiry, so a deactivated user kept
+        # full API access until her token expired - the admin panel's "Deactivate" was cosmetic server-side.
+        claims = auth.verify_id_token(token, app=email_otp._firebase(), clock_skew_seconds=10,
+                                      check_revoked=True)
     except HTTPException:
         raise  # the server has no Firebase key: a set-up problem, not the user's
     except Exception:
@@ -65,7 +74,7 @@ def _verify(token: str) -> str | None:
     with _lock:
         if len(_cache) > 5000:
             _cache.clear()
-        _cache[key] = (min(float(claims.get("exp", now + 300)), now + 3600), uid)
+        _cache[key] = (min(float(claims.get("exp", now + CACHE_SECONDS)), now + CACHE_SECONDS), uid)
     return uid
 
 

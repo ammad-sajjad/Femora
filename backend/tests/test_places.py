@@ -98,6 +98,8 @@ def test_one_query_fetches_every_health_place_around_her():
     ({"amenity": "clinic", "name": "Islamabad Diagnostic Centre"}, {"clinic", "lab", "imaging"}),
     ({"amenity": "doctors", "name": "City Ultrasound and X-Ray"}, {"clinic", "imaging"}),
     ({"amenity": "hospital", "name": "Maternity Hospital"}, {"hospital", "gynae"}),
+    ({"amenity": "hospital", "name": "PAF Hospital, Unit 2 Parking"}, set()),
+    ({"amenity": "hospital", "name": "PIMS Emergency Gate"}, set()),
 ])
 def test_places_are_sorted_into_the_right_searches(tags, expected):
     assert places.kinds_of(tags) == expected

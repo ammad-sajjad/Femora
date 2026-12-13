@@ -12,7 +12,7 @@ from typing import Literal
 import numpy as np
 import onnxruntime as ort
 import xgboost as xgb
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field
@@ -447,7 +447,12 @@ def scan_guidance(prediction: str) -> list[Guidance]:
 
 
 @app.post("/predict/breast/scan", response_model=BreastScanResult)
-def predict_breast_scan(image: UploadFile = File(...)):
+def predict_breast_scan(request: Request, image: UploadFile = File(...)):
+    # The most expensive endpoint in the app: the gate, ResNet50 and the U-Net all run per request, measured
+    # at ~0.68 s of CPU against ~0.015 s for /predict/pcos. Every other costly endpoint (chat, voice, report,
+    # doctors, places) already rate-limits, but this one did not, and an anonymous Firebase sign-in takes
+    # seconds - so one client could saturate a single-process server. Same limit as the rest.
+    companion.check_rate(companion.client_id(request))
     data = image.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "The image is larger than 10 MB. Please upload a smaller file.")

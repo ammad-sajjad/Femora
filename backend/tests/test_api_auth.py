@@ -1,4 +1,5 @@
 import sys
+import time
 import types
 from pathlib import Path
 
@@ -28,7 +29,7 @@ def enforced(monkeypatch):
     class NotFound(Exception):
         pass
 
-    def verify(token, app=None, clock_skew_seconds=0):
+    def verify(token, app=None, clock_skew_seconds=0, check_revoked=False):
         if token == "good-token":
             return {"uid": "u1", "exp": 4_000_000_000}
         raise ValueError("bad token")
@@ -108,3 +109,44 @@ def test_verified_tokens_are_remembered_so_each_request_stays_fast(enforced, mon
     assert api_auth._verify("good-token") == "u1"
     assert api_auth._verify("good-token") == "u1"
     assert calls == ["good-token"]
+
+
+def test_a_deactivated_account_is_refused_even_with_a_token_it_already_had(enforced, monkeypatch):
+    """The admin panel's "Deactivate" must bite at the API, not only in the app.
+
+    Firebase's verify_id_token checks the signature, issuer and expiry but NOT whether the account is disabled
+    or its sessions were revoked, so without check_revoked=True a deactivated woman kept full API access until
+    her token expired (up to an hour). Measured against the live project before the fix: GET /me/record still
+    returned her record. This asserts the check is actually asked for.
+    """
+    asked = {}
+
+    class Revoked(Exception):
+        pass
+
+    def verify(token, app=None, clock_skew_seconds=0, check_revoked=False):
+        asked["check_revoked"] = check_revoked
+        if token != "good-token":
+            raise ValueError("bad token")
+        if check_revoked:  # what Firebase raises once the account is disabled or its sessions revoked
+            raise Revoked("ID token has been revoked")
+        return {"uid": "u1", "exp": 4_000_000_000}
+
+    monkeypatch.setattr(sys.modules["firebase_admin"].auth, "verify_id_token", verify)
+    api_auth._cache.clear()
+
+    assert api_auth._verify("good-token") is None, "a revoked token must not verify"
+    assert asked["check_revoked"] is True, "verify_id_token must be called with check_revoked=True"
+
+    r = client.get("/me/record", headers={"Authorization": "Bearer good-token"})
+    assert r.status_code == 401 and r.json()["detail"] == api_auth.SIGN_IN_NEEDED
+
+
+def test_a_verified_token_is_not_cached_for_longer_than_the_revocation_window(enforced):
+    """The cache must not outlive CACHE_SECONDS, or deactivation would still be ignored for that long."""
+    api_auth._cache.clear()
+    assert api_auth._verify("good-token") == "u1"
+    (expires, uid), = api_auth._cache.values()
+    assert uid == "u1"
+    assert expires <= time.time() + api_auth.CACHE_SECONDS + 1, "cached far past the revocation window"
+    assert api_auth.CACHE_SECONDS <= 600, "a long cache re-opens the deactivation hole"
