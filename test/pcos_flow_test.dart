@@ -108,4 +108,16 @@ void main() {
     expect(find.textContaining('Could not reach the Femora server'), findsOneWidget);
     expect(find.text('Calculate My Risk'), findsOneWidget);
   });
+
+  testWidgets('the PCOS tab describes the model truthfully (no ultrasound, hormone or version claims)', (tester) async {
+    final client = MockClient((request) async => http.Response(jsonEncode(_fakeResponse), 200));
+    await tester.pumpWidget(_app(PcosState(api: ApiService(client: client))));
+    await tester.pumpAndSettle();
+    for (final claim in ['Rotterdam Diagnostics Alignment', 'COHORT DATASET • v2.4', 'CLINICAL AI INTELLIGENCE',
+        'Cycle regularity, hyperandrogenism & ultrasound indicators', 'ENDOCRINE DIAGNOSTIC INTELLIGENCE']) {
+      expect(find.text(claim), findsNothing, reason: claim);
+    }
+    expect(find.text('541 women from 10 hospitals'), findsOneWidget);
+    expect(find.text('PCOS RISK SCREENING'), findsOneWidget);
+  });
 }

@@ -62,8 +62,8 @@ class PCOSAssessmentScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20.0),
                 child: result == null
-                    ? _buildUnassessedPill()
-                    : _buildAssessedPill(),
+                    ? _buildUnassessedPill(language)
+                    : _buildAssessedPill(language),
               ),
               const SizedBox(height: 10),
 
@@ -147,7 +147,7 @@ class PCOSAssessmentScreen extends StatelessWidget {
                 const SizedBox(height: 18),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20.0),
-                  child: _buildCohortDatasetCard(context),
+                  child: _buildCohortDatasetCard(context, language),
                 ),
               ] else ...[
                 const SizedBox(height: 18),
@@ -163,7 +163,7 @@ class PCOSAssessmentScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildUnassessedPill() {
+  Widget _buildUnassessedPill(String language) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       decoration: BoxDecoration(
@@ -182,8 +182,8 @@ class PCOSAssessmentScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          const Text(
-            'CLINICAL AI INTELLIGENCE',
+          Text(
+            t(language, 'PCOS RISK SCREENING', 'PCOS خطرے کی جانچ'),
             style: TextStyle(
               fontFamily: 'Inter',
               fontSize: 10.5,
@@ -197,7 +197,7 @@ class PCOSAssessmentScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildAssessedPill() {
+  Widget _buildAssessedPill(String language) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -217,8 +217,8 @@ class PCOSAssessmentScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          const Text(
-            'ENDOCRINE DIAGNOSTIC INTELLIGENCE',
+          Text(
+            t(language, 'SCREENING, NOT A DIAGNOSIS', 'جانچ، تشخیص نہیں'),
             style: TextStyle(
               fontFamily: 'Inter',
               fontSize: 10,
@@ -390,7 +390,7 @@ class PCOSAssessmentScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildCohortDatasetCard(BuildContext context) {
+  Widget _buildCohortDatasetCard(BuildContext context, String language) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
@@ -464,9 +464,9 @@ class PCOSAssessmentScreen extends StatelessWidget {
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 Text(
-                  'COHORT DATASET • v2.4',
+                  t(language, 'TRAINING DATA', 'تربیتی ڈیٹا'),
                   style: TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 10.5,
@@ -475,9 +475,9 @@ class PCOSAssessmentScreen extends StatelessWidget {
                     letterSpacing: 0.6,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  'Rotterdam Diagnostics Alignment',
+                  t(language, '541 women from 10 hospitals', '10 ہسپتالوں کی 541 خواتین'),
                   style: TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 14.5,
@@ -486,9 +486,10 @@ class PCOSAssessmentScreen extends StatelessWidget {
                     letterSpacing: -0.2,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  'Cycle regularity, hyperandrogenism & ultrasound indicators',
+                  t(language, 'Uses only answers you can give yourself: no blood test or ultrasound',
+                      'صرف وہ جوابات جو آپ خود دے سکتی ہیں: خون کا ٹیسٹ یا الٹراساؤنڈ نہیں'),
                   style: TextStyle(
                     fontFamily: 'Inter',
                     fontSize: 12,
