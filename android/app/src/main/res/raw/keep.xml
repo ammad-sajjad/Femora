@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Notification icons are looked up by name at run time, so the release build's resource shrinker
-     cannot see that they are used. Without this they can be stripped and reminders fail silently. -->
+<!-- Resources looked up by name at run time, which the release build's resource shrinker cannot see are used.
+     Notification icons: without them reminders fail silently.
+     default_web_client_id (generated from google-services.json): google_sign_in reads it by name to ask Google for
+     an ID token; when it was stripped, "Continue with Google" failed at once with no Google window. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_stat_femora,@mipmap/ic_launcher" />
+    tools:keep="@drawable/ic_stat_femora,@mipmap/ic_launcher,@string/default_web_client_id" />
