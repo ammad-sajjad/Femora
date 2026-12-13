@@ -60,6 +60,53 @@ void main() {
     expect((PulseAnalyzer.analyze(uneven)!.bpm - 80).abs(), lessThanOrEqualTo(3));
   });
 
+  test('a gap in the frames (the app was in the background) is skipped, not bridged', () {
+    final a = fingertip(70, seconds: 14);
+    final b = [for (final s in fingertip(70, seconds: 14)) PulseSample(s.t + 20, s.red, s.green)]; // 6 s with no frames
+    final r = PulseAnalyzer.analyze([...a, ...b]);
+    expect(r, isNotNull);
+    expect((r!.bpm - 70).abs(), lessThanOrEqualTo(3));
+  });
+
+  test('a finger lifted for a few seconds costs only those windows', () {
+    final s = [for (final x in fingertip(76, seconds: 30)) x.t > 12 && x.t < 15 ? PulseSample(x.t, 120, 115) : x];
+    final r = PulseAnalyzer.analyze(s);
+    expect(r, isNotNull);
+    expect((r!.bpm - 76).abs(), lessThanOrEqualTo(3));
+  });
+
+  test('a strong notch after each beat (second harmonic) is not counted as a second beat', () {
+    List<PulseSample> notched(double amp) => [
+          for (var i = 0; i < 20 * 30; i++)
+            () {
+              final t = i / 30, ph = 2 * math.pi * t; // 60 bpm
+              return PulseSample(t, 180 - 2 * math.sin(ph) - amp * math.sin(2 * ph + 1.0), 40);
+            }(),
+        ];
+    for (final amp in [0.6, 1.0]) {
+      expect((PulseAnalyzer.analyze(notched(amp))!.bpm - 60).abs(), lessThanOrEqualTo(3), reason: 'notch $amp');
+    }
+    // an extreme notch may be refused, but is never read as double the rate
+    final r = PulseAnalyzer.analyze(notched(1.6));
+    if (r != null) expect((r.bpm - 60).abs(), lessThanOrEqualTo(3));
+  });
+
+  test('jolts from moving the hand are not turned into a number', () {
+    final rnd = math.Random(4);
+    final s = [
+      for (final x in fingertip(70, seconds: 20))
+        PulseSample(x.t, x.red + ((x.t * 10).floor() % 23 == 0 ? 60 * (rnd.nextDouble() - 0.5) : 0) + (x.t > 5 && x.t < 16 ? 25 * math.sin(2 * math.pi * 1.7 * x.t + rnd.nextDouble()) : 0), 40),
+    ];
+    final r = PulseAnalyzer.analyze(s);
+    if (r != null) expect((r.bpm - 70).abs(), lessThanOrEqualTo(5)); // a number, if any, must still be right
+  });
+
+  test('a longer clean recording is confirmed by several agreeing windows', () {
+    final r = PulseAnalyzer.analyze(fingertip(66, seconds: 25))!;
+    expect(r.windows, greaterThanOrEqualTo(3));
+    expect(r.quality, greaterThan(0.5));
+  });
+
   group('insights', () {
     final today = DateTime(2026, 9, 20);
     DateTime d(int ago) => today.subtract(Duration(days: ago));
