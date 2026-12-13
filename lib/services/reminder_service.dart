@@ -8,7 +8,17 @@ import 'package:timezone/timezone.dart' as tz;
 /// fertile-window, daily-log and medication reminders. Nothing is sent to any server.
 class ReminderService {
   static const _selfExamId = 3001;
+  static const _testId = 3999;
   static const _hour = 10;
+
+  /// Small status-bar icon: Android draws only its silhouette, so it must be a one-colour drawable, not the
+  /// full-colour launcher icon (which shows as a blank square on many phones).
+  static const _icon = 'ic_stat_femora';
+
+  /// Android fixes a channel's importance the first time it is created, and the first channels were made at
+  /// default importance (no pop-up, easy to miss). New ids give every phone the high-importance version.
+  static const _channelVersion = '_v2';
+  static const _oldChannels = ['self_exam', 'period', 'fertility', 'daily_log', 'medication'];
 
   final _plugin = FlutterLocalNotificationsPlugin();
   bool _ready = false;
@@ -26,7 +36,7 @@ class ReminderService {
     }
     await _plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings(_icon),
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
           requestBadgePermission: false,
@@ -34,7 +44,60 @@ class ReminderService {
         ),
       ),
     );
+    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    for (final id in _oldChannels) {
+      try {
+        await android?.deleteNotificationChannel(channelId: id);
+      } catch (_) {}
+    }
     _ready = true;
+  }
+
+  static AndroidNotificationDetails _android(String channel, String channelName, {String? description}) =>
+      AndroidNotificationDetails(
+        '$channel$_channelVersion',
+        channelName,
+        channelDescription: description,
+        icon: _icon,
+        importance: Importance.high,
+        priority: Priority.high,
+        // Private: on a locked screen Android shows only "Femora" and hides the text ("Period coming up" is
+        // nobody else's business on a shared or borrowed phone).
+        visibility: NotificationVisibility.private,
+      );
+
+  /// Exact timing when the phone allows it (Android 12+ may not); otherwise Android may deliver a little late.
+  Future<AndroidScheduleMode> _mode() async {
+    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    try {
+      if (android != null && (await android.canScheduleExactNotifications() ?? false)) {
+        return AndroidScheduleMode.exactAllowWhileIdle;
+      }
+    } catch (_) {}
+    return AndroidScheduleMode.inexactAllowWhileIdle;
+  }
+
+  /// Shows a notification straight away so she can see that reminders reach her phone.
+  /// Returns false when notifications aren't supported or were not allowed.
+  Future<bool> showTest({required String title, required String body}) async {
+    if (!isSupported) return false;
+    try {
+      await _init();
+      if (!await _requestPermission()) return false;
+      await _plugin.show(
+        id: _testId,
+        title: title,
+        body: body,
+        notificationDetails: NotificationDetails(
+          android: _android('test', 'Test notifications'),
+          iOS: const DarwinNotificationDetails(),
+        ),
+      );
+      return true;
+    } catch (e) {
+      debugPrint('Could not show test notification: $e');
+      return false;
+    }
   }
 
   /// Asks for permission, then repeats a reminder every month on [day] at 10:00.
@@ -52,17 +115,11 @@ class ReminderService {
         scheduledDate: first,
         title: 'Time for your monthly self-exam',
         body: 'It takes about 3 minutes. Open Femora for the step-by-step guide.',
-        notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails(
-            'self_exam',
-            'Self-exam reminders',
-            channelDescription: 'Monthly breast self-examination reminder',
-            visibility: NotificationVisibility.private,
-          ),
-          iOS: DarwinNotificationDetails(),
+        notificationDetails: NotificationDetails(
+          android: _android('self_exam', 'Self-exam reminders', description: 'Monthly breast self-examination reminder'),
+          iOS: const DarwinNotificationDetails(),
         ),
-        // Inexact is fine for a monthly nudge and needs no exact-alarm permission
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        androidScheduleMode: await _mode(),
         matchDateTimeComponents: DateTimeComponents.dayOfMonthAndTime,
       );
       return true;
@@ -114,12 +171,10 @@ class ReminderService {
         title: title,
         body: body,
         notificationDetails: NotificationDetails(
-          // Private: on a locked screen Android shows only "Femora" and hides the text ("Period coming up" is
-          // nobody else's business on a shared or borrowed phone).
-          android: AndroidNotificationDetails(channel, channelName, visibility: NotificationVisibility.private),
+          android: _android(channel, channelName),
           iOS: const DarwinNotificationDetails(),
         ),
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        androidScheduleMode: await _mode(),
         matchDateTimeComponents: repeatDaily ? DateTimeComponents.time : null,
       );
       return true;

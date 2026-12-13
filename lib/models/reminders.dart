@@ -306,6 +306,17 @@ class RemindersState extends ChangeNotifier {
 
   Future<String?> removeMedication(int id, CycleEngine e) => update(settings.copyWith(medications: [for (final m in settings.medications) if (m.id != id) m]), e);
 
+  /// Shows a notification right now, so she can check reminders reach her phone.
+  /// Returns null on success, or why it could not be shown.
+  Future<String?> sendTest() async {
+    if (!_service.isSupported) return 'Reminders are available in the Femora mobile app.';
+    final ok = await _service.showTest(
+      title: 'Femora reminders are working',
+      body: 'This is what your reminders will look like.',
+    );
+    return ok ? null : 'Allow notifications for Femora in your phone settings to get reminders.';
+  }
+
   /// Erases every reminder and setting (part of Delete all my data).
   Future<void> clearAll() async {
     await _service.cancelIds(_scheduled);

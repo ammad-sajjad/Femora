@@ -209,7 +209,14 @@ class HomeDashboardScreen extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 4),
-                          const Icon(Icons.auto_awesome_rounded, size: 20, color: Color(0xFFC084FC)),
+                          // Shortcut to the AI companion tab
+                          IconButton(
+                            key: const Key('home_ask_ai'),
+                            tooltip: t(language, 'Ask Femora AI', 'Femora AI سے پوچھیں'),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => context.read<AppState>().setTab(4),
+                            icon: const Icon(Icons.auto_awesome_rounded, size: 22, color: Color(0xFFC084FC)),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 4),

@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../l10n/lang.dart';
 import '../models/health_store.dart';
+import '../models/reminders.dart';
+import '../models/self_exam.dart';
 import '../screens/reminders_screen.dart';
 import 'profile_panel.dart';
 import 'server_address_dialog.dart';
@@ -78,8 +80,22 @@ class FemoraHeader extends StatelessWidget {
     ],
   );
 
+  /// Whether the bell shows its dot: only when something needs her attention, never as decoration.
+  /// That is a self-exam that is due, or a period / fertile-window reminder within the next day.
+  static bool _needsAttention(BuildContext context, HealthStore? store) {
+    final now = DateTime.now();
+    final due = Provider.of<SelfExamState?>(context)?.daysUntilDue(now);
+    if (due != null && due <= 0) return true;
+    final reminders = Provider.of<RemindersState?>(context);
+    if (store == null || reminders == null) return false;
+    final soon = now.add(const Duration(days: 1));
+    return reminders.upcoming(store.cycle).any((r) => !r.repeatsDaily && r.when.isAfter(now) && r.when.isBefore(soon));
+  }
+
   Widget _layout(BuildContext context) {
-    final profile = Provider.of<HealthStore?>(context)?.profile;
+    final store = Provider.of<HealthStore?>(context);
+    final profile = store?.profile;
+    final attention = _needsAttention(context, store);
     final name = profile?.name ?? '';
     final language = profile?.language ?? 'en';
 
@@ -126,19 +142,21 @@ class FemoraHeader extends StatelessWidget {
                   alignment: Alignment.center,
                   children: [
                     const Icon(Icons.notifications_none_rounded, color: Color(0xFF332B30), size: 22),
-                    Positioned(
-                      top: 9,
-                      right: 10,
-                      child: Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE11D48), // red notification dot
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 1.2),
+                    if (attention)
+                      Positioned(
+                        key: const Key('header_reminders_dot'),
+                        top: 9,
+                        right: 10,
+                        child: Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE11D48), // red notification dot
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 1.2),
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),

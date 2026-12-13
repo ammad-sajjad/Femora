@@ -16,6 +16,7 @@ import '../widgets/guidance_card.dart';
 import '../widgets/hormone_chart_widget.dart';
 import '../widgets/nearby_care_button.dart';
 import '../widgets/what_if_card.dart';
+import 'find_doctor_screen.dart';
 import 'pcos_questionnaire_screen.dart';
 
 class PCOSAssessmentScreen extends StatelessWidget {
@@ -152,7 +153,7 @@ class PCOSAssessmentScreen extends StatelessWidget {
                 const SizedBox(height: 18),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20.0),
-                  child: _buildGuidanceSection(result, language),
+                  child: _buildGuidanceSection(context, result, language),
                 ),
               ],
             ],
@@ -735,7 +736,26 @@ class PCOSAssessmentScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildGuidanceSection(PcosResult result, String language) {
+  /// What tapping a guidance card does: each one leads somewhere she can act on it.
+  VoidCallback _guidanceAction(BuildContext context, Guidance g, String language) => switch (g.key) {
+        'specialist' => () => Navigator.push(
+            context, MaterialPageRoute<void>(builder: (_) => const FindDoctorScreen(initialSpecialty: DoctorSpecialty.gynae))),
+        'monitor' || 'tracking' => () => context.read<AppState>().setTab(1), // cycle calendar
+        'nutrition' => () => _askAi(
+            context,
+            t(language, 'What should I eat to help with PCOS? Give me a simple, practical meal plan for a day.',
+                'PCOS میں مدد کے لیے مجھے کیا کھانا چاہیے؟ ایک دن کا آسان اور عملی کھانے کا پلان بتائیں۔')),
+        'exercise' => () => _askAi(
+            context,
+            t(language, 'What exercise routine helps with PCOS? Give me a simple weekly plan I can start at home.',
+                'PCOS میں کون سی ورزش مدد کرتی ہے؟ مجھے ایک آسان ہفتہ وار پلان بتائیں جو میں گھر پر شروع کر سکوں۔')),
+        _ => () => _askAi(
+            context,
+            t(language, 'Tell me more about this advice from my PCOS result: "${g.title}". What can I do day to day?',
+                'میرے PCOS نتیجے کی اس رہنمائی کے بارے میں مزید بتائیں: "${g.title}"۔ میں روزانہ کیا کر سکتی ہوں؟')),
+      };
+
+  Widget _buildGuidanceSection(BuildContext context, PcosResult result, String language) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -778,6 +798,7 @@ class PCOSAssessmentScreen extends StatelessWidget {
             icon: guidanceIcon(result.guidance[i].key),
             title: result.guidance[i].title,
             description: result.guidance[i].description,
+            onTap: _guidanceAction(context, result.guidance[i], language),
           ),
         ],
 

@@ -8,6 +8,7 @@ class Recorder extends ReminderService {
   final scheduled = <({int id, String title, String body, DateTime when, bool daily, String channel})>[];
   final cancelled = <int>[];
   final monthlyDays = <int>[];
+  final tests = <String>[];
   bool monthlyCancelled = false;
 
   @override
@@ -36,4 +37,11 @@ class Recorder extends ReminderService {
 
   @override
   Future<void> cancel() async => monthlyCancelled = true;
+
+  @override
+  Future<bool> showTest({required String title, required String body}) async {
+    if (!allow) return false;
+    tests.add(title);
+    return true;
+  }
 }

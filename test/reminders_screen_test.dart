@@ -64,6 +64,29 @@ void main() {
     expect(find.byKey(const Key('rem_before_1')), findsNothing);
   });
 
+  testWidgets('Send test shows a notification now, and explains when notifications are blocked', (tester) async {
+    _tallScreen(tester);
+    final h = _Harness();
+    await tester.pumpWidget(h.widget());
+    await _tap(tester, find.byKey(const Key('rem_test')));
+    expect(h.rec.tests, ['Femora reminders are working']);
+    expect(find.textContaining('Test notification sent'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 5)); // let the first message go
+    await tester.pumpAndSettle();
+    h.rec.allow = false;
+    await _tap(tester, find.byKey(const Key('rem_test')));
+    expect(h.rec.tests, hasLength(1));
+    expect(find.textContaining('Allow notifications for Femora'), findsOneWidget);
+  });
+
+  testWidgets('there is no Send test where notifications are not supported', (tester) async {
+    _tallScreen(tester);
+    final h = _Harness()..rec.supported = false;
+    await tester.pumpWidget(h.widget());
+    expect(find.byKey(const Key('rem_test')), findsNothing);
+  });
+
   testWidgets('turning on the period reminder schedules it, shows the timing choices and lists what is coming', (tester) async {
     _tallScreen(tester);
     final h = _Harness();

@@ -85,6 +85,26 @@ void main() {
     expect(app.currentTabIndex, 4);
   });
 
+  testWidgets('the sparkle next to the greeting opens the AI companion', (tester) async {
+    _tallScreen(tester);
+    final app = AppState()..now = () => _now;
+    await tester.pumpWidget(_home(_storeWith(), app));
+    await tester.tap(find.byKey(const Key('home_ask_ai')));
+    expect(app.currentTabIndex, 4);
+  });
+
+  testWidgets('the bell has no dot when nothing needs her attention, and one when the self-exam is due', (tester) async {
+    _tallScreen(tester);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(_home(_storeWith(), AppState()..now = () => _now));
+    expect(find.byKey(const Key('header_reminders_dot')), findsNothing);
+
+    final exam = SelfExamState(reminders: _NoReminders());
+    await tester.runAsync(() => exam.logExam(DateTime.now().subtract(const Duration(days: 40))));
+    await tester.pumpWidget(_home(_storeWith(), AppState()..now = () => _now, exam: exam));
+    expect(find.byKey(const Key('header_reminders_dot')), findsOneWidget);
+  });
+
   testWidgets('with no periods logged Home invites her to start tracking, and tapping opens the Cycle tab', (tester) async {
     _tallScreen(tester);
     final app = AppState()..now = () => _now;

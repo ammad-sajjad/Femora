@@ -23,74 +23,91 @@ class GuidanceCard extends StatelessWidget {
   final String title;
   final String description;
 
-  const GuidanceCard({super.key, required this.icon, required this.title, required this.description});
+  /// What tapping the card does. Without one the card is plain text and shows no chevron.
+  final VoidCallback? onTap;
+
+  const GuidanceCard({super.key, required this.icon, required this.title, required this.description, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final (iconBg, iconColor) = _iconTheme(icon);
+    final radius = BorderRadius.circular(20);
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.cardWhite,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFF1F5F9), width: 1),
-        boxShadow: AppTheme.softShadow,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: iconBg,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, color: iconColor, size: 22),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: const TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textDark,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
+    return Semantics(
+      button: onTap != null,
+      child: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: AppColors.cardWhite,
+          borderRadius: radius,
+          border: Border.all(color: const Color(0xFFF1F5F9), width: 1),
+          boxShadow: AppTheme.softShadow,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: iconBg,
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      color: Color(0xFFFDA4AF),
-                      size: 20,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  description,
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 13,
-                    color: Color(0xFF64748B),
-                    height: 1.45,
+                    alignment: Alignment.center,
+                    child: Icon(icon, color: iconColor, size: 22),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                title,
+                                style: const TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textDark,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                            ),
+                            if (onTap != null)
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                color: Color(0xFFFDA4AF),
+                                size: 20,
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          description,
+                          style: const TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 13,
+                            color: Color(0xFF64748B),
+                            height: 1.45,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -105,7 +122,10 @@ class GuidanceCard extends StatelessWidget {
     if (icon == Icons.document_scanner_outlined || icon == Icons.fullscreen_rounded) {
       return (const Color(0xFFEFF6FF), const Color(0xFF2563EB));
     }
-    if (icon == Icons.priority_high_rounded || icon == Icons.medical_services_outlined || icon == Icons.local_hospital_outlined || icon == Icons.add_box_outlined) {
+    if (icon == Icons.priority_high_rounded ||
+        icon == Icons.medical_services_outlined ||
+        icon == Icons.local_hospital_outlined ||
+        icon == Icons.add_box_outlined) {
       return (const Color(0xFFEFF6FF), const Color(0xFF2563EB));
     }
     if (icon == Icons.restaurant_rounded || icon == Icons.restaurant_outlined) {
@@ -120,7 +140,6 @@ class GuidanceCard extends StatelessWidget {
     return (const Color(0xFFFDF2F8), const Color(0xFFBE185D));
   }
 }
-
 
 /// Small coloured pill, e.g. a contributing risk factor.
 class InfoTag extends StatelessWidget {

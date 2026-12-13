@@ -296,6 +296,38 @@ class RemindersScreen extends StatelessWidget {
                 ],
               ),
             ),
+            if (state.supported)
+              card(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(t(language, 'Check notifications', 'نوٹیفکیشن چیک کریں'), style: _s(15, w: FontWeight.w700)),
+                          const SizedBox(height: 2),
+                          Text(
+                              t(language, 'Send one now to make sure reminders reach this phone.',
+                                  'ابھی ایک بھیجیں تاکہ یقین ہو جائے کہ یاد دہانیاں اس فون تک پہنچتی ہیں۔'),
+                              style: _s(12, c: AppColors.textMuted, h: 1.35)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton.icon(
+                      key: const Key('rem_test'),
+                      onPressed: () async {
+                        final err = await state.sendTest();
+                        if (context.mounted) {
+                          _say(context, err ?? t(language, 'Test notification sent. Check your notification bar.', 'آزمائشی نوٹیفکیشن بھیج دیا گیا۔ اپنا نوٹیفکیشن بار دیکھیں۔'));
+                        }
+                      },
+                      icon: const Icon(Icons.notifications_active_outlined, size: 18),
+                      label: Text(t(language, 'Send test', 'آزمائیں')),
+                    ),
+                  ],
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
               child: Text(

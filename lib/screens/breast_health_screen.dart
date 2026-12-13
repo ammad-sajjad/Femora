@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../l10n/lang.dart';
 import '../models/breast.dart';
 import '../models/chat_state.dart';
+import '../models/doctors.dart';
 import '../models/health_store.dart';
 import '../models/insights.dart';
 import '../models/models.dart';
@@ -18,6 +19,8 @@ import '../widgets/femora_header.dart';
 import '../widgets/guidance_card.dart';
 import '../widgets/nearby_care_button.dart';
 import 'breast_risk_questionnaire_screen.dart';
+import 'find_doctor_screen.dart';
+import 'report_screen.dart';
 import 'self_exam_guide_screen.dart';
 
 /// Held-out test scans from the BrEaST-Lesions-USG dataset (CC BY 4.0), for demos.
@@ -140,9 +143,9 @@ class _BreastHealthScreenState extends State<BreastHealthScreen> {
         MaterialPageRoute(builder: (_) => const BreastRiskQuestionnaireScreen()),
       );
 
-  void _openGuide() => Navigator.push(
+  void _openGuide([int page = 0]) => Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const SelfExamGuideScreen()),
+        MaterialPageRoute(builder: (_) => SelfExamGuideScreen(initialPage: page)),
       );
 
   /// Opens the AI companion and asks it about the result just shown (its context already includes that result).
@@ -328,6 +331,21 @@ class _BreastHealthScreenState extends State<BreastHealthScreen> {
         ),
       );
 
+  /// What tapping a guidance card does: each one leads somewhere she can act on it.
+  VoidCallback _guidanceAction(Guidance g) {
+    final language = context.read<HealthStore>().profile.language;
+    return switch (g.key) {
+      'specialist' || 'urgent' || 'monitor' => () => Navigator.push(context,
+          MaterialPageRoute<void>(builder: (_) => const FindDoctorScreen(initialSpecialty: DoctorSpecialty.breast))),
+      'self_exam' => _openGuide,
+      'report' => () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ReportScreen())),
+      _ => () => _askAi(
+          t(language, 'Tell me more about this advice from my breast health result: "${g.title}". What should I do?',
+              'میرے بریسٹ ہیلتھ نتیجے کی اس رہنمائی کے بارے میں مزید بتائیں: "${g.title}"۔ مجھے کیا کرنا چاہیے؟'),
+          g.description),
+    };
+  }
+
   Widget _guidanceList(List<Guidance> guidance) => Column(
         children: [
           for (var i = 0; i < guidance.length; i++) ...[
@@ -336,6 +354,7 @@ class _BreastHealthScreenState extends State<BreastHealthScreen> {
               icon: guidanceIcon(guidance[i].key),
               title: guidance[i].title,
               description: guidance[i].description,
+              onTap: _guidanceAction(guidance[i]),
             ),
           ],
         ],
@@ -970,17 +989,17 @@ class _BreastHealthScreenState extends State<BreastHealthScreen> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Expanded(child: _selfExamMiniCard(Icons.accessibility_new_rounded, t(language, 'Observe in Mirror', 'آئینے میں دیکھیں'))),
+                    Expanded(child: _selfExamMiniCard(Icons.accessibility_new_rounded, t(language, 'Observe in Mirror', 'آئینے میں دیکھیں'), 0)),
                     const SizedBox(width: 8),
-                    Expanded(child: _selfExamMiniCard(Icons.water_drop_outlined, t(language, 'Check for Discharge', 'اخراج چیک کریں'))),
+                    Expanded(child: _selfExamMiniCard(Icons.water_drop_outlined, t(language, 'Check for Discharge', 'اخراج چیک کریں'), 2)),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    Expanded(child: _selfExamMiniCard(Icons.pan_tool_outlined, t(language, 'Use Finger Pads', 'انگلیوں کے پور استعمال کریں'))),
+                    Expanded(child: _selfExamMiniCard(Icons.pan_tool_outlined, t(language, 'Use Finger Pads', 'انگلیوں کے پور استعمال کریں'), 3)),
                     const SizedBox(width: 8),
-                    Expanded(child: _selfExamMiniCard(Icons.sync_rounded, t(language, 'Follow a Pattern', 'ترتیب پر عمل کریں'))),
+                    Expanded(child: _selfExamMiniCard(Icons.sync_rounded, t(language, 'Follow a Pattern', 'ترتیب پر عمل کریں'), 3)),
                   ],
                 ),
               ],
@@ -1089,8 +1108,12 @@ class _BreastHealthScreenState extends State<BreastHealthScreen> {
     );
   }
 
-  Widget _selfExamMiniCard(IconData icon, String label) {
-    return Container(
+  /// One of the four tips; tapping it opens the guide at that step of the exam.
+  Widget _selfExamMiniCard(IconData icon, String label, int step) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openGuide(SelfExamGuideScreen.stepPage(step)),
+      child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -1116,7 +1139,9 @@ class _BreastHealthScreenState extends State<BreastHealthScreen> {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          const Icon(Icons.chevron_right_rounded, size: 14, color: Color(0xFFD1D5DB)),
         ],
+      ),
       ),
     );
   }

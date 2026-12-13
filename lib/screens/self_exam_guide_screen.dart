@@ -80,15 +80,21 @@ const _warningSigns = [
 ];
 
 class SelfExamGuideScreen extends StatefulWidget {
-  const SelfExamGuideScreen({super.key});
+  /// Page to open on: 0 is the intro, step i of the exam is page i + 1 (see [SelfExamGuideScreen.stepPage]).
+  final int initialPage;
+
+  const SelfExamGuideScreen({super.key, this.initialPage = 0});
+
+  /// The page that shows step [step] (0 = look in the mirror, 2 = check your nipples, 3 = lie down and feel).
+  static int stepPage(int step) => step + 1;
 
   @override
   State<SelfExamGuideScreen> createState() => _SelfExamGuideScreenState();
 }
 
 class _SelfExamGuideScreenState extends State<SelfExamGuideScreen> {
-  final _controller = PageController();
-  int _page = 0;
+  late final _controller = PageController(initialPage: widget.initialPage);
+  late int _page = widget.initialPage;
 
   // Intro page + one page per step + "when to see a doctor"
   int get _pageCount => _steps.length + 2;
