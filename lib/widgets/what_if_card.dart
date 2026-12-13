@@ -362,7 +362,7 @@ class _WhatIfBody extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               quick?.note ??
-                  'Model projections are derived from metabolic population cohorts (n=541). Real-world endocrine shifts depend on individual insulin response and hormonal setpoints. Please do not change your diet, exercise or weight because of it without asking your doctor.',
+                  'This shows what the model would estimate if those answers were different. It describes patterns from a small study, not what will happen to you. Please do not change your diet, exercise or weight because of it without asking your doctor.',
               key: const Key('whatif_note'),
               style: _s(11.5, c: AppColors.textLight, h: 1.4),
             ),

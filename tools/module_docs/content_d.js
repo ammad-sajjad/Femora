@@ -37,7 +37,7 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
   c.push(H1('Module 13: PCOS questionnaire and result'));
   c.push(H2('13.1 What it is'));
   [
-    '**Start card**: "Check Your PCOS Risk", "Start Assessment", about 2 to 3 minutes, and a note that the pill, pregnancy or breastfeeding make the result less reliable.',
+    '**Start card**: "Check Your PCOS Risk", "Start Assessment", about 2 to 3 minutes, and a note that the pill, pregnancy or breastfeeding make the result less reliable. It says only "Our AI model estimates your risk in seconds": no training numbers (such as 541 records) are shown to the user.',
     '**Questionnaire** ("PCOS Risk Check"), in 4 sections:',
   ].forEach((t) => c.push(B(t)));
   [
@@ -47,7 +47,7 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
     '**Lifestyle**: "Do you exercise regularly?" (Yes or No). The fast-food question was removed on 13 December 2026 (see Problems and fixes).',
   ].forEach((t) => c.push(B(t, 1)));
   [
-    '**Result card**: led by **Low / Moderate / High Risk** and what it means ("About 3 in 4 women with this result in the study had PCOS"), then the smaller "Model score" percentage, and up to 3 tags showing the answers that raised her risk most (e.g. "BMI 28.1", "Skin Darkening", "Excess Hair Growth").',
+    '**Result card**: the percentage and level together (e.g. **"69% • High Risk"**), then what the level means ("About 3 in 4 women with this result in the study had PCOS. Only a doctor can confirm it."), and up to 3 tags showing the answers that raised her risk most (e.g. "BMI 28.1", "Skin Darkening", "Excess Hair Growth").',
     '**Has a doctor confirmed PCOS?**: Yes / No / Not checked yet. Optional; she can change it any time.',
     '**What if I changed something?**: quick wins (exercise regularly, 5% or 10% lighter, all together) and her own sliders, each showing the new estimate.',
     '**Hormonal Trends** chart: textbook LH, FSH and estrogen curves over a 28-day cycle, and how LH typically looks in PCOS. It says clearly that these are textbook shapes, not her measured levels.',
@@ -81,7 +81,7 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
     'It re-scores her answers with only the things she can change: **weight, waist and exercise**. Symptoms cannot be changed with a slider, so they are not offered.',
     'Quick wins are offered only when they apply: "Exercise regularly" if she said No, and "5% / 10% lighter" only if her BMI is 25 or more. A line under the slider says that in this model weight on its own changes the estimate only a little.',
     '**Safety limits**: the weight slider never goes below a healthy BMI of 18.5 ("Being underweight introduces separate endocrine strain"). If she is already at or below that, weight loss is not offered at all.',
-    'It always shows the note: the estimate "comes from a small study of 541 women and describes patterns, not what will happen to you. Please do not change your diet, exercise or weight because of it without asking your doctor."',
+    'It always shows the note: "This shows what the model would estimate if those answers were different. It describes patterns from a small study, not what will happen to you. Please do not change your diet, exercise or weight because of it without asking your doctor."',
     'Server: **POST /predict/pcos/whatif**, up to 8 scenarios in one call.',
   ].forEach((t) => c.push(B(t)));
 
@@ -217,7 +217,7 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
     '**Diagnosis labels**: "PCOS yes/no" comes from the hospitals; the exact criteria used are not documented in the dataset.',
     '**Irregular cycles count for little in the model on their own** (13% → 13% in the example), although they are a core criterion for doctors. In this dataset the yes/no cycle column separated PCOS less clearly than the symptoms did. The two-signs rule covers the important case (irregular cycles with an androgen sign), and the Cycle tab still flags irregular cycles.',
     '**Weight change hardly moves the score** for most women (BMI importance about 4%), so the "lighter" what-if often shows no change. The card now says so.',
-    '**Medium band reads high**: women rated Medium had PCOS about 3 in 10 times while the model said about 4 in 10 (SMOTE makes PCOS look more common in training). The app now leads with the level and what it means rather than the percentage.',
+    '**Medium band reads high**: women rated Medium had PCOS about 3 in 10 times while the model said about 4 in 10 (SMOTE makes PCOS look more common in training). So under the percentage the app says what the level means in real women ("About 3 in 10 women with this result in the study had PCOS").',
     '**Teenagers**: the app accepts age 12 and up, but the data was 20 to 48; in the first years after periods start, irregular cycles and acne are common.',
     '**Threshold**: the levels (30%, 60%) were chosen, not tuned; at 50% the model misses about 1 in 4 PCOS cases. For screening, a lower threshold could catch more.',
     '**Needs internet**, because the model runs on the server.',
@@ -239,7 +239,7 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
     ['What model do you use and why?', 'XGBoost with monotonic constraints. It is accurate on small tabular data, it lets us force symptoms to only raise risk, and it gives exact per-answer explanations (SHAP).'],
     ['How accurate is it?', 'On 109 women it never saw: AUC 0.88, accuracy 81%, recall 72%, precision 70%; in cross-validation over all 541 women, accuracy 82%. Of women it rates High, about 3 in 4 really had PCOS; of those it rates Low, about 1 in 10 did.'],
     ['Logistic regression scored the same or better. Why not use it?', 'Its scores were the same (within the error bars), but when we looked at what it learned, three weights point the wrong medical way: hair loss lowers the risk (in all 5 folds), higher BMI lowers it (3 of 5), and regular exercise raises it (2 of 5, and in the final model). Shown to a woman, "exercise more" or "lose weight" would raise her estimate. XGBoost with monotonic constraints cannot learn rules like that, and gives the per-answer reasons we show. A logistic regression with its weights forced to the medical direction is a fair option when we retrain on more data.'],
-    ['Did the model overfit?', 'A little, and it is controlled. Training accuracy 89.5% against 79.8% on unseen women in cross-validation (a 10-point gap; 89.5% against 81.7% for the current model without fast food). An unrestricted deep XGBoost reached 99.9% on training and no better on new women, which is what bad overfitting looks like. Small trees, slow learning and the direction rules keep ours in check, and the 109 held-out women confirmed it: AUC 0.88, the same as cross-validation.'],
+    ['Did the model overfit?', 'A little, and it is controlled. Training accuracy 89.5% against 81.7% on unseen women in cross-validation (an 8-point gap). An unrestricted deep XGBoost reached 99.9% on training and no better on new women, which is what bad overfitting looks like. Small trees, slow learning and the direction rules keep ours in check, and the 109 held-out women confirmed it: AUC 0.88, the same as cross-validation.'],
     ['How much data after SMOTE?', 'Training had 432 women (141 with PCOS, 291 without). SMOTE added 150 synthetic PCOS examples, giving 582 (291 and 291). The 109 test women were never touched.'],
     ['What are monotonic constraints?', 'Rules we give the model: a symptom can only raise risk, exercise can only lower it. They stop small data from learning nonsense like "acne lowers risk".'],
     ['What is SMOTE and was there leakage?', 'SMOTE makes synthetic examples of the smaller class (PCOS). We applied it only inside each training fold, never to test data, so the test results are honest.'],
@@ -252,7 +252,7 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
     ['Why 30% and 60%?', 'They make three clear groups: on test women, 11%, 29% and 74% really had PCOS. They were chosen, not tuned, and could be lowered for screening.'],
     ['What happens if the model is wrong?', 'A false High sends her to a doctor, which is safe. A false Low is the risk, so the result never says "you do not have PCOS", the two-signs rule catches the classic combination, and irregular cycles are still flagged in the Cycle tab.'],
     ['What does "Rotterdam Diagnostics Alignment" mean?', 'Doctors diagnose PCOS with the Rotterdam criteria: two of three signs, namely irregular or absent ovulation, signs of too much androgen (excess hair, acne, hair loss, or a blood test), and polycystic ovaries on ultrasound. We use the two signs a woman can report herself, and the two-signs rule follows them; the ultrasound part is left to the doctor.'],
-    ['Does 98% mean she has PCOS?', 'No. The app now leads with the level and what it means: "About 3 in 4 women with this result in the study had PCOS. Only a doctor can confirm it." The percentage is shown smaller as a model score.'],
+    ['Does 98% mean she has PCOS?', 'No. The app shows the percentage with the level ("98% • High Risk") and right under it what that means: "About 3 in 4 women with this result in the study had PCOS. Only a doctor can confirm it."'],
   ]));
   c.push(PB());
 
@@ -265,22 +265,22 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
     ['Training set (80%)', '432', '141', '291'],
     ['Training set after SMOTE', '582 (+150 synthetic)', '291', '291'],
   ], [3600, 2200, 1900, 1938]));
-  c.push(P('SMOTE makes each new PCOS example by picking a real PCOS woman and one of her nearest PCOS neighbours and creating a point between them, so the training data is 50/50. It is only applied to training data. **Without SMOTE**, recall on the test set fell from 75% to 67% (one in three PCOS cases missed instead of one in four); AUC stayed similar (0.90 vs 0.88).'));
+  c.push(P('SMOTE makes each new PCOS example by picking a real PCOS woman and one of her nearest PCOS neighbours and creating a point between them, so the training data is 50/50. It is only applied to training data. **Without SMOTE** (measured on the first model), recall on the test set fell from 75% to 67% (one in three PCOS cases missed instead of one in four); AUC stayed similar (0.90 vs 0.88).'));
   c.push(H3('Did the model overfit?'));
   c.push(table(['Model (5-fold cross-validation)', 'Training accuracy', 'Unseen accuracy', 'Gap'], [
-    ['**XGBoost with constraints (used)**', '89.5%', '79.8%', '10 points'],
-    ['XGBoost without constraints', '94.5%', '82.2%', '12 points'],
-    ['XGBoost, large (depth 8, 1,000 trees)', '99.9%', '79.7%', '20 points (overfit)'],
-    ['Random forest', '100%', '81.3%', '19 points (memorises)'],
-    ['Logistic regression', '82.1%', '81.3%', '1 point'],
+    ['**XGBoost with constraints (used, no fast food)**', '89.5%', '81.7%', '8 points'],
+    ['XGBoost without constraints (first model, with fast food)', '94.5%', '82.2%', '12 points'],
+    ['XGBoost, large (depth 8, 1,000 trees; first model)', '99.9%', '79.7%', '20 points (overfit)'],
+    ['Random forest', '100%', '81.0%', '19 points (memorises)'],
+    ['Logistic regression', '81.6%', '80.6%', '1 point'],
   ], [4000, 1900, 1900, 1838]));
   [
-    '**Some overfitting, kept small**: a 10-point gap is normal with 541 women. Small trees (depth 3), a slow learning rate (0.05) and the monotonic constraints keep it there; the large version shows what happens without them.',
-    '**It did not hurt the result**: on the 109 held-back women the final model scored 85% accuracy and AUC 0.88, the same as cross-validation.',
-    '**More data would help**: with 25%, 50%, 75% and 100% of the training data, the AUC rose 0.81, 0.84, 0.86, 0.87. It has not levelled off.',
+    '**Some overfitting, kept small**: an 8-point gap is normal with 541 women. Small trees (depth 3), a slow learning rate (0.05) and the monotonic constraints keep it there; the large version shows what happens without them.',
+    '**It did not hurt the result**: on the 109 held-back women the final model scored 81% accuracy and AUC 0.88, in line with cross-validation (82%).',
+    '**More data would help**: with 25%, 50%, 75% and 100% of the training data, the AUC rose 0.81, 0.84, 0.86, 0.87 (measured on the first model). It has not levelled off.',
   ].forEach((t) => c.push(B(t)));
   c.push(H3('Why not logistic regression?'));
-  c.push(P('It scored the same (test accuracy 85%, recall 81%, AUC 0.88) and overfits least. But its weights show what it learned, and three of them point the wrong medical way:'));
+  c.push(P('It scored about the same (cross-validated accuracy 80.6%, recall 82%, AUC 0.87) and overfits least. But its weights show what it learned, and three of them point the wrong medical way:'));
   c.push(table(['Answer', 'What logistic regression learned', 'Folds where it happened'], [
     ['Hair loss', 'Lowers the risk', '5 of 5'],
     ['Higher BMI', 'Lowers the risk', '3 of 5'],
@@ -289,12 +289,11 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
   c.push(P('In the app this would mean the What-if card telling her that exercising or losing weight raises her PCOS risk. With the constraints XGBoost cannot learn that, and SHAP gives the reasons we show. A logistic regression with its weights forced in the medical direction is a fair option to compare when we retrain on more data.'));
   c.push(H3('Are the percentages trustworthy?'));
   c.push(table(['Result group (109 test women)', 'Model said, on average', 'Really had PCOS'], [
-    ['90% or more (12 women)', '96%', '100%'],
-    ['High, 60% and over (32)', '86%', '78%'],
-    ['Medium, 30 to 60% (17)', '44%', '29%'],
-    ['Low, under 30% (60)', '11%', '10%'],
+    ['High, 60% and over (31)', '85%', '74%'],
+    ['Medium, 30 to 60% (24)', '43%', '29%'],
+    ['Low, under 30% (54)', '11%', '11%'],
   ], [4000, 2800, 2838]));
-  c.push(P('Low and very high results are accurate; the Medium band reads somewhat high (SMOTE makes PCOS look more common in training: 50% instead of 33%). Calibrating the probabilities is future work.'));
+  c.push(P('Low results are accurate and High results are mostly right; the Medium band reads somewhat high (SMOTE makes PCOS look more common in training: 50% instead of 33%). Calibrating the probabilities is future work.'));
   c.push(H3('Can it be reproduced?'));
   c.push(P('The first model (trained on Kaggle) could only be reproduced in its overall results: single women\'s scores differed by up to 10 points with newer libraries. The current model is made by ml/pcos_train.py, and pcos_meta.json records the exact versions (xgboost 3.4.1, scikit-learn 1.10.0, imbalanced-learn 0.14.2, pandas 3.1.2, numpy 2.5.3), so it can be rebuilt exactly.'));
   c.push(PB());
@@ -317,7 +316,7 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
   c.push(H2('F.1 Fixed'));
   c.push(table(['#', 'Problem', 'What we did'], [
     ['D1', 'Labels overstated the model ("COHORT DATASET • v2.4", "CLINICAL AI INTELLIGENCE", "ENDOCRINE DIAGNOSTIC INTELLIGENCE", "hyperandrogenism & ultrasound indicators")', 'Now "PCOS RISK SCREENING", "SCREENING, NOT A DIAGNOSIS", "SCREENING BASIS: Rotterdam Diagnostics Alignment", "Cycle regularity and androgen signs such as excess hair and acne (no ultrasound needed)". English and Urdu, with a test'],
-    ['D2', 'The big percentage read as certainty ("98%")', 'The result now leads with the level and what it means ("About 3 in 4 women with this result in the study had PCOS. Only a doctor can confirm it."); the percentage is shown smaller as a "Model score"'],
+    ['D2', 'The big percentage read as certainty ("98%")', 'The percentage stays with the level ("69% • High Risk"), and a line under it says what the level means ("About 3 in 4 women with this result in the study had PCOS. Only a doctor can confirm it."). Training numbers (541) were removed from the start card and the What if note'],
     ['D4', 'Irregular cycles barely changed the score', 'Two-signs rule on the server: irregular cycles plus excess hair, acne or hair loss is never shown as Low; the app explains why. Same rule in What if'],
     ['D5', 'Fast food was the 2nd strongest input', 'Removed: question, What-if switch and model input. Retrained with ml/pcos_train.py; AUC unchanged (0.88), cross-validation accuracy 82%. Older app versions that still send it are accepted and it is ignored'],
     ['D6', '"5% / 10% lighter" usually showed no change', 'A line under the slider: "In this model, weight on its own changes the estimate only a little: symptoms matter most. Losing weight is still good for PCOS."'],
@@ -358,7 +357,7 @@ module.exports = function build(c, { P, H1, H2, H3, B, N, PB, table, gap, box, q
     ['Where it runs', 'FastAPI server on Railway, about 0.015 s per check; needs sign-in token; 60 checks a minute per address'],
     ['Saved', 'On the phone, encrypted, with answers; backup and anonymous copy only if she opts in'],
     ['SMOTE', '432 training women (141 PCOS) → 582 (291 + 291); 150 synthetic; test 109 untouched'],
-    ['Overfitting', 'Train 89.5% vs unseen 79.8% (10 points); large XGBoost 99.9% vs 79.7%'],
+    ['Overfitting', 'Train 89.5% vs unseen 81.7% (8 points); large XGBoost 99.9% vs 79.7%'],
     ['Why not logistic regression', 'Same scores, but learned hair loss and BMI lower risk, exercise raises it'],
     ['Still open', 'Teenagers, Urdu for guidance, offline, calibration (see Problems and fixes)'],
   ], [3000, 6638]));

@@ -118,7 +118,7 @@ void main() {
     expect(find.text('رسک جائزہ'), findsOneWidget);
     expect(find.text('دوبارہ جائزہ لیں'), findsOneWidget);
     expect(find.text('قابلِ عمل رہنمائی'), findsOneWidget);
-    expect(find.text('زیادہ رسک'), findsOneWidget); // the level leads, in Urdu
+    expect(find.textContaining('زیادہ رسک'), findsOneWidget); // percentage and level, in Urdu
     expect(find.textContaining('4 میں سے 3'), findsOneWidget);
   });
 }

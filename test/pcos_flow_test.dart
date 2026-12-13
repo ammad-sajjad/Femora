@@ -87,9 +87,8 @@ void main() {
     expect(sentBody!['regular_exercise'], false);
     expect(sentBody!['waist_in'], isNull);
 
-    expect(find.text('High Risk'), findsOneWidget); // the level leads, not the percentage
+    expect(find.text('81% • High Risk'), findsOneWidget);
     expect(find.textContaining('3 in 4 women with this result'), findsOneWidget);
-    expect(find.textContaining('Model score 81%'), findsOneWidget);
     expect(find.byKey(const Key('pcos_rule_note')), findsNothing);
     expect(find.text('Irregular Cycles'), findsOneWidget);
     expect(find.text('See a Specialist'), findsOneWidget);
@@ -137,9 +136,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('pcos_age_hint')), findsOneWidget); // age is asked but not scored, and it says so
     await _fillQuestionnaire(tester);
-    expect(find.text('Moderate Risk'), findsOneWidget);
+    expect(find.text('21% • Moderate Risk'), findsOneWidget);
     expect(find.byKey(const Key('pcos_rule_note')), findsOneWidget);
-    expect(find.textContaining('Model score 21%'), findsOneWidget);
   });
 
   testWidgets('waist without hip is not silently ignored', (tester) async {

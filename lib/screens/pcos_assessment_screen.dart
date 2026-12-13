@@ -310,8 +310,8 @@ class PCOSAssessmentScreen extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             t(language,
-                'Answer a few quick questions about your cycle, symptoms and lifestyle. Our AI model, trained on 541 clinical records, estimates your risk in seconds.',
-                'اپنے سائیکل، علامات اور طرزِ زندگی کے بارے میں چند فوری سوالات کے جواب دیں۔ ہمارا AI ماڈل، جو 541 طبی ریکارڈز پر تربیت یافتہ ہے، سیکنڈوں میں آپ کا رسک بتاتا ہے۔'),
+                'Answer a few quick questions about your cycle, symptoms and lifestyle. Our AI model estimates your risk in seconds.',
+                'اپنے سائیکل، علامات اور طرزِ زندگی کے بارے میں چند فوری سوالات کے جواب دیں۔ ہمارا AI ماڈل سیکنڈوں میں آپ کا رسک بتاتا ہے۔'),
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontFamily: 'Inter',
@@ -640,11 +640,11 @@ class PCOSAssessmentScreen extends StatelessWidget {
                 const Icon(Icons.warning_amber_rounded, color: Color(0xFFBE185D), size: 20),
                 const SizedBox(width: 8),
                 Text(
-                  t(language, result.riskLabel, switch (result.riskLevel) {
+                  '${result.percent}% • ${t(language, result.riskLabel, switch (result.riskLevel) {
                     RiskLevel.low => 'کم رسک',
                     RiskLevel.medium => 'درمیانہ رسک',
                     RiskLevel.high => 'زیادہ رسک',
-                  }),
+                  })}',
                   key: const Key('pcos_level'),
                   style: const TextStyle(
                     fontFamily: 'Inter',
@@ -663,16 +663,8 @@ class PCOSAssessmentScreen extends StatelessWidget {
             textAlign: TextAlign.center,
             style: const TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textDark, height: 1.4),
           ),
-          const SizedBox(height: 4),
-          Text(
-            t(language, 'Model score ${result.percent}% (how closely your answers match, not a chance of having PCOS)',
-                'ماڈل اسکور ${result.percent}% (آپ کے جوابات کتنے ملتے ہیں، PCOS ہونے کا امکان نہیں)'),
-            key: const Key('pcos_score'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontFamily: 'Inter', fontSize: 11.5, color: Color(0xFF64748B), height: 1.35),
-          ),
           if (result.raisedByRule) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               t(language,
                   'Shown as Moderate because irregular cycles together with excess hair, acne or hair loss are two of the three signs doctors use to diagnose PCOS.',

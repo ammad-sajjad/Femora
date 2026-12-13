@@ -300,8 +300,8 @@ class WhatIfResult(BaseModel):
 
 
 WHATIF_NOTE = (
-    "This shows what the model would estimate if those answers were different. It comes from a small study of 541 women and "
-    "describes patterns, not what will happen to you. Please do not change your diet, exercise or weight because of it without asking your doctor."
+    "This shows what the model would estimate if those answers were different. It describes patterns from a small study, "
+    "not what will happen to you. Please do not change your diet, exercise or weight because of it without asking your doctor."
 )
 
 

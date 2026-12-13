@@ -42,7 +42,7 @@ def test_the_baseline_equals_the_normal_prediction_and_an_empty_scenario_changes
     assert r["baseline_risk_level"] == normal["risk_level"]
     assert r["outcomes"][0]["change_points"] == 0
     assert r["outcomes"][0]["probability"] == normal["probability"]
-    assert "small study of 541 women" in r["note"]
+    assert "small study" in r["note"] and "541" not in r["note"]
 
 
 def test_bmi_is_recomputed_from_the_new_weight():
