@@ -6,7 +6,7 @@ const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakart
 
 export const metadata: Metadata = {
   title: "Femora Admin",
-  description: "Manage Femora users",
+  description: "Femora admin: accounts, activity, and anonymous health statistics",
   robots: { index: false, follow: false },
 };
 

@@ -2,8 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import type { AppUser, Provider } from "@/lib/firebase";
-import { logout, refreshUsers, setUserActive } from "@/app/actions";
-import { Logo } from "./logo";
+import { refreshUsers, setUserActive } from "@/app/actions";
 
 type Filter = "all" | "active" | "disabled";
 type Toast = { id: number; kind: "ok" | "bad"; text: string };
@@ -125,40 +124,22 @@ export function Dashboard({ initialUsers, initialError }: { initialUsers: AppUse
   const onSwitch = (user: AppUser) => (user.disabled ? toggle(user, true) : setConfirming(user));
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-20 border-b border-line bg-surface/80 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Logo />
-            <div className="leading-tight">
-              <p className="text-[15px] font-bold tracking-tight">Femora</p>
-              <p className="text-xs text-muted">Admin console</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => refresh()}
-              disabled={refreshing}
-              className="flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm font-medium transition hover:bg-surface-2 disabled:opacity-60"
-              title="Refresh"
-            >
-              <RefreshIcon spinning={refreshing} />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
-            <form action={logout}>
-              <button className="flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-muted transition hover:bg-surface-2 hover:text-ink">
-                <LogoutIcon />
-                <span className="hidden sm:inline">Sign out</span>
-              </button>
-            </form>
-          </div>
+    <div>
+        <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-8 sm:py-8">
+        <div className="mb-4 flex justify-end">
+          <button
+            onClick={() => refresh()}
+            disabled={refreshing}
+            className="flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm font-medium transition hover:bg-surface-2 disabled:opacity-60"
+            title="Refresh"
+          >
+            <RefreshIcon spinning={refreshing} />
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
         </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         <div className="fade-up mb-6 flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">Users</h1>
+            <h1 className="text-[26px] font-semibold tracking-tight">Accounts</h1>
             <p className="mt-1 text-sm text-muted">
               Everyone with a Femora account. Deactivated users are signed out of the app within seconds.
             </p>
@@ -535,13 +516,6 @@ function RefreshIcon({ spinning }: { spinning: boolean }) {
     <svg {...icon} className={spinning ? "spin" : ""}>
       <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
       <path d="M21 3v5h-5" />
-    </svg>
-  );
-}
-function LogoutIcon() {
-  return (
-    <svg {...icon}>
-      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
     </svg>
   );
 }
