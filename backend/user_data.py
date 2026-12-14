@@ -156,7 +156,6 @@ def anonymise(record: dict) -> dict:
     pcos = record.get("pcos") or None
     breast = record.get("breastRisk") or None
     scan = record.get("scan") or None
-    heart = [h.get("bpm") for h in record.get("heart") or [] if isinstance(h.get("bpm"), (int, float)) and h.get("resting")]
     return {
         "ageBand": _age_band(profile.get("age")),
         "bmi": bmi,
@@ -170,7 +169,6 @@ def anonymise(record: dict) -> dict:
         "pcos": None if not pcos else _pcos_sample(pcos),
         "breastRisk": None if not breast else {k: breast.get(k) for k in ("probability", "relativeRisk", "level", "ageGroup")},
         "scan": None if not scan else {k: scan.get(k) for k in ("prediction", "confidence")},
-        "restingHeartRates": heart[-30:],
     }
 
 

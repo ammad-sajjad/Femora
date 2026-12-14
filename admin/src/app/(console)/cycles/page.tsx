@@ -44,9 +44,6 @@ async function Cycles() {
         <Panel title="Flow">
           <Columns rows={c.flows} semantic={false} empty="No flow has been logged in the samples." />
         </Panel>
-        <Panel title="Resting heart rate" note={`${stats.heart.readings.toLocaleString()} readings from ${stats.heart.women.toLocaleString()} samples.`}>
-          <Columns rows={stats.heart.bands} semantic={false} empty="No resting heart-rate readings in the samples." />
-        </Panel>
       </div>
       <div className="mt-4">
         <PrivacyNote />

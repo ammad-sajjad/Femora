@@ -68,7 +68,7 @@ void main() {
     expect(find.byKey(const Key('profile_name')), findsOneWidget);
     expect(find.text('ayesha@gmail.com'), findsOneWidget);
     expect(find.text('27 years  ·  BMI 25.9'), findsOneWidget);
-    for (final k in ['profile_edit', 'profile_dashboard', 'profile_doctor', 'profile_report', 'profile_heart', 'profile_reminders', 'profile_delete', 'profile_sign_out']) {
+    for (final k in ['profile_edit', 'profile_dashboard', 'profile_doctor', 'profile_report', 'profile_reminders', 'profile_delete', 'profile_sign_out']) {
       expect(find.byKey(Key(k)), findsOneWidget, reason: k);
     }
   });

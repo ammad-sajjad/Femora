@@ -14,7 +14,6 @@ const sample: ResearchSample = {
   pcos: { percent: 68, level: "high", factors: ["Irregular cycle"], doctorConfirmed: "notChecked", answers: { irregular_cycle: true, fast_food: false } },
   breastRisk: { level: "medium", ageGroup: "40-49" },
   scan: { prediction: "benign", confidence: 0.8 },
-  restingHeartRates: [64],
 };
 
 const stats = buildPortal(
@@ -40,6 +39,5 @@ assert.equal(stats.pcos.levels.find((b) => b.label === "High")?.value, 1);
 assert.equal(stats.pcos.confirmed[0]?.label, "Not checked");
 assert.equal(stats.breast.scanChecked, 1);
 assert.equal(stats.breast.scans[0]?.label, "Benign");
-assert.equal(stats.heart.readings, 1);
 assert.equal(stats.cloud.backups, 3);
 console.log("cohort checks passed");

@@ -10,12 +10,8 @@
     <!-- Nearby hospitals and clinics: her location is used only for the search -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-    <!-- Morning heart check: the camera and flash read the pulse from a fingertip -->
-    <uses-permission android:name="android.permission.CAMERA"/>
     <!-- The app lock: fingerprint, face or the phone's own PIN before Femora opens -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
-    <uses-feature android:name="android.hardware.camera" android:required="false"/>
-    <uses-feature android:name="android.hardware.camera.flash" android:required="false"/>
     <application
         android:label="Femora"
         android:name="${applicationName}"

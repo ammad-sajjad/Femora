@@ -23,7 +23,6 @@ RECORD = {
     "logs": [{"date": "2026-11-02T00:00:00", "symptoms": ["acne", "cramps"], "mood": "low", "notes": "fight with my sister"},
              {"date": "2026-11-03T00:00:00", "symptoms": ["acne"], "mood": "okay", "notes": ""}],
     "reports": [{"title": "CBC from Shaukat Khanum"}],
-    "heart": [{"date": "2026-11-03T07:00:00", "bpm": 64, "resting": True}],
 }
 
 
@@ -79,7 +78,7 @@ def test_the_research_sample_is_anonymous(db):
     assert sample["ageBand"] == "25-29" and sample["bmi"] == 25.0
     assert sample["cycleLengths"] == [33, 36] and sample["periodLengths"] == [5, 5]
     assert sample["symptomCounts"] == {"acne": 2, "cramps": 1} and sample["daysLogged"] == 2
-    assert sample["pcos"]["percent"] == 68 and sample["restingHeartRates"] == [64]
+    assert sample["pcos"]["percent"] == 68 and "restingHeartRates" not in sample
     text = str(sample)
     for identifying in ("Ayesha", "sister", "Shaukat", "2026"):
         assert identifying not in text

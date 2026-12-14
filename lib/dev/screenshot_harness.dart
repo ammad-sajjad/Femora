@@ -26,7 +26,6 @@ import '../screens/pcos_questionnaire_screen.dart';
 import '../screens/report_reader_screen.dart';
 import '../screens/self_exam_guide_screen.dart';
 import '../screens/doctor_qr_screen.dart';
-import '../screens/heart_rate_screen.dart';
 import '../screens/hormone_insights_screen.dart';
 import '../screens/main_shell.dart';
 import '../screens/nearby_care_screen.dart';
@@ -68,7 +67,6 @@ final _query = Uri.base.queryParameters;
 // ?screen=<name> opens one screen on its own instead of the main shell.
 const _screens = <String, Widget>{
   'doctor': DoctorQrScreen(),
-  'heart': HeartRateScreen(),
   'nearby': NearbyCareScreen(),
   'dashboard': DashboardScreen(),
   'report': ReportScreen(),

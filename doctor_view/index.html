@@ -202,7 +202,7 @@ ol.steps li::before { content: counter(s) "."; color: var(--berry); font-weight:
   const panel = (title, date, body, pending) => `<section class="panel rv${pending ? " pending" : ""}"><div class="bar"><h3>${esc(title)}</h3><span>${esc(date)}</span></div>${body}</section>`;
   const INTEREST = { pcos: "PCOS", cycle: "Cycle tracking", pregnancy: "Pregnancy", breast: "Breast health" };
 
-  const P = r.p || {}, pc = r.pc, sc = r.sc, br = r.br, cy = r.cy, wl = r.wl || {}, hr = r.hr, lab = r.lab;
+  const P = r.p || {}, pc = r.pc, sc = r.sc, br = r.br, cy = r.cy, wl = r.wl || {}, lab = r.lab;
   const bmi = P.h && P.w ? P.w / Math.pow(P.h / 100, 2) : null;
   const sample = (P.n || "") === "Sample Patient";
   document.title = `${P.n ? P.n + " · " : ""}Femora Health Screening Report`;
@@ -322,14 +322,13 @@ ol.steps li::before { content: counter(s) "."; color: var(--berry); font-weight:
       note("Interpretation: logs are self-reported. Persistent low mood or symptoms that keep returning are worth discussing with a doctor.")));
   }
 
-  if (hr || (lab && lab.f)) {
+  if (lab && lab.f) {
     const rows = [];
-    if (hr) rows.push(["Heart rate (phone camera)", hr.b + " bpm", `Measured ${fd(hr.d)}${hr.u ? `; usual resting ${hr.u} bpm over ${hr.k} readings` : ""}. Adult resting 60 - 100`, hr.b > 100 ? "HIGH" : hr.b < 50 ? "LOW" : "-", "amber"]);
     if (lab) {
       if (!lab.f.length) rows.push(["Lab report (photo)", "In range", `Read ${fd(lab.d)}: all values within the printed ranges`, "-", "grey"]);
       for (const [name, value, unit, status] of lab.f) rows.push([name, `${value}${unit ? " " + unit : ""}`, `From a lab report photo read ${fd(lab.d)}`, String(status).toUpperCase(), status === "critical" ? "red" : "amber"]);
     }
-    panels.push(panel("PANEL 6: OTHER RESULTS", "Self-measured", table(rows) + note("Interpretation: the heart rate is measured with the phone camera and the lab values are read from a photo of the printed report; both should be checked against the original.")));
+    panels.push(panel("PANEL 6: OTHER RESULTS", "Self-measured", table(rows) + note("Interpretation: the lab values are read from a photo of the printed report and should be checked against the original.")));
   }
 
   // ---------------------------------------------------------------- next steps, clinician box

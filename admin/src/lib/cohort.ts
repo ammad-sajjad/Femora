@@ -18,7 +18,6 @@ export type ResearchSample = {
   } | null;
   breastRisk?: { probability?: number; relativeRisk?: number; level?: string; ageGroup?: string } | null;
   scan?: { prediction?: string; confidence?: number } | null;
-  restingHeartRates?: number[];
 };
 
 export type AccountLite = {
@@ -80,7 +79,6 @@ export type PortalStats = {
     scans: Bar[];
     ageGroups: Bar[];
   };
-  heart: { readings: number; women: number; bands: Bar[] };
   interests: Bar[];
   ages: Bar[];
 };
@@ -148,14 +146,6 @@ function periodBucket(days: number) {
   return "8 or more";
 }
 
-function heartBand(bpm: number) {
-  if (bpm < 60) return "Under 60";
-  if (bpm < 70) return "60–69";
-  if (bpm < 80) return "70–79";
-  if (bpm < 90) return "80–89";
-  return "90 or more";
-}
-
 export function buildPortal(accounts: AccountLite[], samples: ResearchSample[], cloud: CloudTotals, now = Date.now()): PortalStats {
   const providers = tally(
     accounts.map((a) => [PROVIDER_LABEL[a.provider] ?? title(a.provider), 1] as [string, number]),
@@ -201,11 +191,8 @@ export function buildPortal(accounts: AccountLite[], samples: ResearchSample[], 
   const riskLevels = new Map<string, number>();
   const scans = new Map<string, number>();
   const ageGroups = new Map<string, number>();
-  const hearts: number[] = [];
-  const heartBands = new Map<string, number>();
   let withCycles = 0;
   let loggedDays = 0;
-  let heartWomen = 0;
   let pcosChecked = 0;
   let riskChecked = 0;
   let scanChecked = 0;
@@ -249,18 +236,10 @@ export function buildPortal(accounts: AccountLite[], samples: ResearchSample[], 
       scanChecked += 1;
       scans.set(title(s.scan.prediction), (scans.get(title(s.scan.prediction)) ?? 0) + 1);
     }
-    const rates = (s.restingHeartRates ?? []).filter((n) => typeof n === "number");
-    if (rates.length) heartWomen += 1;
-    for (const n of rates) {
-      hearts.push(n);
-      const b = heartBand(n);
-      heartBands.set(b, (heartBands.get(b) ?? 0) + 1);
-    }
   }
 
   const cycleOrder = ["Under 21 days", "21–25", "26–30", "31–35", "Over 35 days"];
   const periodOrder = ["1–2 days", "3–5 days", "6–7 days", "8 or more"];
-  const heartOrder = ["Under 60", "60–69", "70–79", "80–89", "90 or more"];
   const levelOrder = LEVELS.map(title);
   const scanOrder = SCANS.map(title);
 
@@ -307,11 +286,6 @@ export function buildPortal(accounts: AccountLite[], samples: ResearchSample[], 
       riskLevels: tally([...riskLevels].map(([label, value]) => [label, value] as [string, number]), levelOrder),
       scans: tally([...scans].map(([label, value]) => [label, value] as [string, number]), scanOrder),
       ageGroups: tally([...ageGroups].map(([label, value]) => [label, value] as [string, number])),
-    },
-    heart: {
-      readings: hearts.length,
-      women: heartWomen,
-      bands: tally([...heartBands].map(([label, value]) => [label, value] as [string, number]), heartOrder),
     },
     interests: tally([...interests].map(([label, value]) => [label, value] as [string, number])).sort((a, b) => b.value - a.value),
     ages: tally([...ages].map(([label, value]) => [label, value] as [string, number])).sort((a, b) => a.label.localeCompare(b.label)),

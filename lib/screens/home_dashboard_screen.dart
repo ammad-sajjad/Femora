@@ -11,7 +11,6 @@ import '../widgets/cycle_widgets.dart';
 import '../widgets/femora_header.dart';
 import 'dashboard_screen.dart';
 import 'doctor_qr_screen.dart';
-import 'heart_rate_screen.dart';
 import 'trends_screen.dart';
 
 /// Interactive fluid press animation wrapper
@@ -367,8 +366,6 @@ class HomeDashboardScreen extends StatelessWidget {
                 _dashboardCard(context, language),
                 const SizedBox(height: 12),
                 _doctorCard(context, language),
-                const SizedBox(height: 12),
-                _heartCard(context, store, language),
                 const SizedBox(height: 12),
                 _trendsCard(context, store, language),
                 const SizedBox(height: 20),
@@ -950,24 +947,6 @@ class HomeDashboardScreen extends StatelessWidget {
             'آپ کے خلاصے والا QR کوڈ۔ ڈاکٹر اسے اسکین کرے، کچھ اپ لوڈ نہیں ہوتا'),
         screen: const DoctorQrScreen(),
       );
-
-  Widget _heartCard(BuildContext context, HealthStore store, String language) {
-    final last = store.heartReadings.isEmpty ? null : store.heartReadings.last;
-    return _linkCard(
-      context,
-      key: const Key('home_heart'),
-      icon: Icons.monitor_heart_rounded,
-      iconBg: const Color(0xFFFFF1F2),
-      iconBorder: const Color(0xFFFECDD3),
-      iconColor: const Color(0xFFE11D48),
-      title: t(language, 'Morning heart check', 'صبح کی دھڑکن کا چیک'),
-      subtitle: last == null
-          ? t(language, 'Measure your pulse with a fingertip over the camera', 'کیمرے پر انگلی رکھ کر اپنی نبض ناپیں')
-          : t(language, 'Last: ${last.bpm} bpm, ${HealthStore.ago(last.date, store.now())}',
-              'آخری: ${last.bpm}، ${HealthStore.ago(last.date, store.now(), language: 'ur')}'),
-      screen: const HeartRateScreen(),
-    );
-  }
 
   Widget _linkCard(
     BuildContext context, {

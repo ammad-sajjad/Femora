@@ -11,7 +11,6 @@ import '../models/health_store.dart';
 import '../services/cloud_sync.dart';
 import '../screens/dashboard_screen.dart';
 import '../screens/doctor_qr_screen.dart';
-import '../screens/heart_rate_screen.dart';
 import '../screens/find_doctor_screen.dart';
 import '../screens/nearby_care_screen.dart';
 import '../screens/onboarding_screen.dart';
@@ -338,9 +337,6 @@ class ProfilePanel extends StatelessWidget {
                     _divider(),
                     _item(context, const Key('profile_reader'), Icons.document_scanner_outlined,
                         t(language, 'Explain a medical report', 'میڈیکل رپورٹ سمجھائیں'), () => open(const ReportReaderScreen())),
-                    _divider(),
-                    _item(context, const Key('profile_heart'), Icons.monitor_heart_outlined,
-                        t(language, 'Morning heart check', 'صبح کی دھڑکن کا چیک'), () => open(const HeartRateScreen())),
                     _divider(),
                     _item(context, const Key('profile_doctors'), Icons.person_search_outlined,
                         t(language, 'Find a doctor', 'ڈاکٹر تلاش کریں'), () => open(const FindDoctorScreen())),

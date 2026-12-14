@@ -7,7 +7,6 @@ import 'analytics.dart';
 import 'cycle_engine.dart';
 import 'health_store.dart';
 import 'hormone_insights.dart';
-import 'pulse.dart';
 
 /// "Show my doctor" as a link: the whole report, packed into the QR code.
 ///
@@ -168,11 +167,6 @@ class DoctorLink {
       'ss': series((l) => l.sleepHours, scale: 10),
     };
 
-    if (store.heartReadings.isNotEmpty) {
-      final last = store.heartReadings.last;
-      final h = HeartInsights(store.heartReadings, e, now);
-      out['hr'] = {'b': last.bpm, 'd': day(last.date), if (h.usual != null) 'u': h.usual, 'k': h.resting.length};
-    }
     if (store.reports.isNotEmpty) {
       final r = store.reports.first;
       out['lab'] = {
