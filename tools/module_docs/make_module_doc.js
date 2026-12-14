@@ -62,11 +62,6 @@ const modules = [
     'Health dashboard: cycle history, symptom patterns and how well past predictions did.',
     'Downloadable PDF health report.',
     'Doctor QR code that opens the same report on the doctor\'s phone; nothing is uploaded or stored.']],
-  ['Nearby Care & Find a Doctor', [
-    'Hospitals, gynaecologists, clinics, labs and breast imaging centres near the user, on a map and in a list (OpenStreetMap).',
-    'The user\'s location is used only for this search.',
-    'Find a Doctor: doctor listings by specialty and city in Pakistan (Oladoc), with ratings and reviews.',
-    'Helps the user act on a high-risk result by finding the right specialist.']],
   ['Notification & Reminder System', [
     'Period, fertile window and ovulation reminders based on the prediction.',
     'Daily log reminder and medication reminders at times chosen by the user.',
